@@ -2,6 +2,11 @@
   "name": "zaghrouta",
   "main": "src/index.js",
   "compatibility_date": "2025-01-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/ws", "/health"]
+  },
   "durable_objects": {
     "bindings": [
       { "name": "ROOM", "class_name": "Room" },
