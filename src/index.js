@@ -72,11 +72,12 @@ export class Directory extends DurableObject {
     let b = {}; if (req.method === "POST") { try { b = await req.json(); } catch (e) {} }
     const now = Date.now(), internal = req.headers.get("x-internal") === "1";
     if (p === "/api/register") {
-      const name = clean(b.name, 14), pw = String(b.pw || "");
+      const name = clean(b.name, 16), pw = String(b.pw || "");
+      if (String(b.name || "").trim().length > 16) return json({ error: "اسم المستخدم من ٤ لـ ١٦ حرف أو رقم، من غير مسافات ولا رموز" }, 400);
       if (this.maint()) return json({ error: this.maint().text }, 503);
       if (dirty(name)) return json({ error: "الاسم فيه لفظ مش مسموح. اختار اسم تاني" }, 400);
-      if (name.length < 3) return json({ error: "الاسم لازم ٣ حروف على الأقل" }, 400);
-      if (pw.length < 6 || pw.length > 64) return json({ error: "كلمة السر لازم ٦ حروف أو أكتر" }, 400);
+      if (name.length < 4 || name.length > 16 || !/^[\p{L}\p{N}]+$/u.test(name)) return json({ error: "اسم المستخدم من ٤ لـ ١٦ حرف أو رقم، من غير مسافات ولا رموز" }, 400);
+      if (pw.length < 8 || pw.length > 64 || !/\p{L}/u.test(pw) || !/[0-9\u0660-\u0669]/.test(pw)) return json({ error: "كلمة السر لازم ٨ على الأقل وفيها حروف وأرقام" }, 400);
       if (pw.toLowerCase() === name.toLowerCase()) return json({ error: "كلمة السر مينفعش تبقى زي الاسم" }, 400);
       if (this.locked("reg")) return json({ error: "محاولات كتير، جرّب بعد شوية" }, 429);
       if (this.sql.exec("SELECT 1 FROM acc WHERE lower(name)=lower(?)", name).toArray().length) return json({ error: "الاسم ده واخده حد" }, 409);
@@ -86,9 +87,10 @@ export class Directory extends DurableObject {
     }
     if (p === "/api/login") {
       if (this.maint()) return json({ error: this.maint().text }, 503);
-      const name = clean(b.name, 14), key = "l:" + name.toLowerCase();
+      const name = clean(b.name, 16), key = "l:" + name.toLowerCase();
       if (this.locked(key)) return json({ error: "محاولات غلط كتير. استنى ١٠ دقايق وجرّب" }, 429);
-      const r = this.sql.exec("SELECT * FROM acc WHERE lower(name)=lower(?)", name).toArray()[0];
+      let r = this.sql.exec("SELECT * FROM acc WHERE lower(name)=lower(?)", name).toArray()[0];
+      if (!r && name.length > 14) r = this.sql.exec("SELECT * FROM acc WHERE lower(name)=lower(?)", name.slice(0, 14)).toArray()[0];
       const pw = String(b.pw == null ? b.pin || "" : b.pw);
       if (!r || !(await this.verify(r, pw))) { this.fail(key); return json({ error: "الاسم أو كلمة السر غلط" }, 401); }
       this.expire(r); if (r.banned) return json({ error: "الحساب ده اتحظر" + (r.banwhy ? ": " + r.banwhy : "") + (r.banuntil ? " لحد " + new Date(r.banuntil + 2 * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "") }, 403);
@@ -110,7 +112,7 @@ export class Directory extends DurableObject {
       const u = this.me(b.token); let my = null; if (u) my = { rank: this.sql.exec("SELECT count(*)+1 n FROM acc WHERE banned=0 AND xp>?", u.xp).toArray()[0].n, xp: u.xp, wxp: u.wk === wk ? u.wxp : 0 };
       return json({ ok: true, rows: all, week, my });
     }
-    if (p === "/api/profile") { const r = this.sql.exec("SELECT name,avatar,xp,wins,games,seen,created,banned FROM acc WHERE lower(name)=lower(?)", clean(b.name, 14)).toArray()[0]; if (!r || r.banned) return json({ error: "مش لاقيه" }, 404); return json({ ok: true, p: { name: r.name, avatar: r.avatar, xp: r.xp, wins: r.wins, games: r.games, online: now - r.seen < 40000, since: r.created, rank: this.sql.exec("SELECT count(*)+1 n FROM acc WHERE banned=0 AND xp>?", r.xp).toArray()[0].n } }); }
+    if (p === "/api/profile") { const r = this.sql.exec("SELECT name,avatar,xp,wins,games,seen,created,banned FROM acc WHERE lower(name)=lower(?)", clean(b.name, 16)).toArray()[0]; if (!r || r.banned) return json({ error: "مش لاقيه" }, 404); return json({ ok: true, p: { name: r.name, avatar: r.avatar, xp: r.xp, wins: r.wins, games: r.games, online: now - r.seen < 40000, since: r.created, rank: this.sql.exec("SELECT count(*)+1 n FROM acc WHERE banned=0 AND xp>?", r.xp).toArray()[0].n } }); }
     if (p === "/api/rooms") {
       const list = [...this.rooms.values()].filter((r) => r.pub && now - r.t < 60000 && r.state === "lobby" && r.count < MAX_PLAYERS).map((r) => ({ code: r.code, host: r.host, count: r.count, cat: r.cat }));
       return json({ ok: true, rooms: list });
@@ -118,7 +120,7 @@ export class Directory extends DurableObject {
     if (p === "/api/newcode") { const code = this.newCode(); this.rooms.set(code, { code, host: "", count: 0, cat: "الكل", pub: false, t: now, state: "lobby" }); return json({ ok: true, code }); }
     if (p === "/api/room/report") {
       if (!internal) return json({ error: "no" }, 403);
-      if (!b.count) this.rooms.delete(b.code); else this.rooms.set(b.code, { code: b.code, host: clean(b.host, 14), count: b.count | 0, cat: clean(b.cat, 20), pub: !!b.pub, t: now, state: b.state });
+      if (!b.count) this.rooms.delete(b.code); else this.rooms.set(b.code, { code: b.code, host: clean(b.host, 16), count: b.count | 0, cat: clean(b.cat, 20), pub: !!b.pub, t: now, state: b.state });
       return json({ ok: true });
     }
     if (p === "/api/internal/check") {
@@ -140,14 +142,14 @@ export class Directory extends DurableObject {
     }
     if (p === "/api/friend") {
       const u = this.me(b.token); if (!u) return json({ error: "سجّل دخول الأول" }, 401);
-      const o = this.sql.exec("SELECT name FROM acc WHERE lower(name)=lower(?)", clean(b.name, 14)).toArray()[0];
+      const o = this.sql.exec("SELECT name FROM acc WHERE lower(name)=lower(?)", clean(b.name, 16)).toArray()[0];
       if (!o || o.name === u.name) return json({ error: "مفيش لاعب بالاسم ده" }, 404);
       if (b.remove) { this.sql.exec("DELETE FROM fr WHERE (a=? AND b=?) OR (a=? AND b=?)", u.name, o.name, o.name, u.name); return json({ ok: true }); }
       this.sql.exec("INSERT OR IGNORE INTO fr(a,b) VALUES(?,?)", u.name, o.name); return json({ ok: true, name: o.name });
     }
     if (p === "/api/report") {
       const u = this.me(b.token); if (!u) return json({ error: "سجّل دخول الأول" }, 401);
-      const t = clean(b.name, 14); if (!t || t.toLowerCase() === u.name.toLowerCase()) return json({ error: "اسم غلط" }, 400);
+      const t = clean(b.name, 16); if (!t || t.toLowerCase() === u.name.toLowerCase()) return json({ error: "اسم غلط" }, 400);
       if (this.sql.exec("SELECT count(*) n FROM reports WHERE by=? AND ts>?", u.name, now - 3600e3).toArray()[0].n >= 5) return json({ error: "بلّغت كتير. استنى شوية" }, 429);
       this.sql.exec("INSERT INTO reports(ts,by,target,why,room) VALUES(?,?,?,?,?)", now, u.name, t, clean(b.why, 120), clean(b.room, 8)); return json({ ok: true });
     }
@@ -172,12 +174,12 @@ export class Directory extends DurableObject {
       }
       if (a === "players") { const q = "%" + clean(b.q, 14) + "%"; return json({ ok: true, rows: this.sql.exec("SELECT name,avatar,xp,wins,games,seen,banned,banuntil,muted,created FROM acc WHERE name LIKE ? ORDER BY seen DESC LIMIT 100", q).toArray().map((r) => ({ ...r, online: now - r.seen < 40000 })) }); }
       if (a === "ban" || a === "unban") {
-        const n = clean(b.name, 14), hrs = Math.max(0, Math.min(8760, +b.hours || 0)); this.sql.exec("UPDATE acc SET banned=?, banuntil=?, banwhy=? WHERE name=?", a === "ban" ? 1 : 0, a === "ban" && hrs ? now + hrs * 3600e3 : 0, a === "ban" ? clean(b.why, 60) : "", n); this.lg(a, n + (hrs ? " " + hrs + "h" : "") + (b.why ? " - " + clean(b.why, 60) : ""));
+        const n = clean(b.name, 16), hrs = Math.max(0, Math.min(8760, +b.hours || 0)); this.sql.exec("UPDATE acc SET banned=?, banuntil=?, banwhy=? WHERE name=?", a === "ban" ? 1 : 0, a === "ban" && hrs ? now + hrs * 3600e3 : 0, a === "ban" ? clean(b.why, 60) : "", n); this.lg(a, n + (hrs ? " " + hrs + "h" : "") + (b.why ? " - " + clean(b.why, 60) : ""));
         if (a === "ban") for (const code of this.rooms.keys()) await this.roomCall(code, "kick", { name: n });
         return json({ ok: true });
       }
-      if (a === "delete") { const n = clean(b.name, 14); this.sql.exec("DELETE FROM acc WHERE name=?", n); this.sql.exec("DELETE FROM fr WHERE a=? OR b=?", n, n); for (const code of this.rooms.keys()) await this.roomCall(code, "kick", { name: n }); return json({ ok: true }); }
-      if (a === "resetpw") { const n = clean(b.name, 14), np = String(b.npw || ""); if (np.length < 6) return json({ error: "كلمة السر ٦ حروف على الأقل" }, 400); const salt = crypto.randomUUID(); this.sql.exec("UPDATE acc SET salt=?, hash=?, v=1, token=? WHERE name=?", salt, await this.hashV1(np, salt), crypto.randomUUID() + crypto.randomUUID(), n); return json({ ok: true }); }
+      if (a === "delete") { const n = clean(b.name, 16); this.sql.exec("DELETE FROM acc WHERE name=?", n); this.sql.exec("DELETE FROM fr WHERE a=? OR b=?", n, n); for (const code of this.rooms.keys()) await this.roomCall(code, "kick", { name: n }); return json({ ok: true }); }
+      if (a === "resetpw") { const n = clean(b.name, 16), np = String(b.npw || ""); if (np.length < 6) return json({ error: "كلمة السر ٦ حروف على الأقل" }, 400); const salt = crypto.randomUUID(); this.sql.exec("UPDATE acc SET salt=?, hash=?, v=1, token=? WHERE name=?", salt, await this.hashV1(np, salt), crypto.randomUUID() + crypto.randomUUID(), n); return json({ ok: true }); }
       if (a === "questions") return json({ ok: true, rows: this.sql.exec("SELECT * FROM cq ORDER BY id DESC LIMIT 300").toArray() });
       if (a === "addq") {
         const q = clean(b.q, 200), ans = clean(b.a, 80), w = [clean(b.w1, 80), clean(b.w2, 80), clean(b.w3, 80)];
@@ -185,8 +187,8 @@ export class Directory extends DurableObject {
         this.sql.exec("INSERT INTO cq(c,q,a,w1,w2,w3,d,k) VALUES(?,?,?,?,?,?,?,?)", clean(b.c, 20) || "أسئلة الأدمن", q, ans, w[0], w[1], w[2], Math.max(1, Math.min(3, b.d | 0 || 2)), b.k ? 1 : 0); return json({ ok: true });
       }
       if (["delete", "resetpw", "addq", "delq", "editq", "addbulk", "importq", "closeroom", "closeall", "resetlb", "announce", "restore", "kickp", "mute", "unmute", "maint", "bumpver", "renamecat", "delcat", "hidecat", "unhidecat", "roommsg"].includes(a)) this.lg(a, clean(b.name || b.code || b.text || b.id || b.from || b.cat || "", 80));
-      if (a === "mute" || a === "unmute") { this.sql.exec("UPDATE acc SET muted=? WHERE name=?", a === "mute" ? 1 : 0, clean(b.name, 14)); return json({ ok: true }); }
-      if (a === "profile") { const n = clean(b.name, 14); const r = this.sql.exec("SELECT name,avatar,xp,wins,games,seen,banned,banuntil,banwhy,muted,created,room FROM acc WHERE name=?", n).toArray()[0]; if (!r) return json({ error: "مش لاقيه" }, 404); return json({ ok: true, p: r, friends: this.sql.exec("SELECT count(*) n FROM fr WHERE a=?", n).toArray()[0].n, reportsOn: this.sql.exec("SELECT count(*) n FROM reports WHERE lower(target)=lower(?)", n).toArray()[0].n, reportsRows: this.sql.exec("SELECT ts,by,why FROM reports WHERE lower(target)=lower(?) ORDER BY id DESC LIMIT 10", n).toArray() }); }
+      if (a === "mute" || a === "unmute") { this.sql.exec("UPDATE acc SET muted=? WHERE name=?", a === "mute" ? 1 : 0, clean(b.name, 16)); return json({ ok: true }); }
+      if (a === "profile") { const n = clean(b.name, 16); const r = this.sql.exec("SELECT name,avatar,xp,wins,games,seen,banned,banuntil,banwhy,muted,created,room FROM acc WHERE name=?", n).toArray()[0]; if (!r) return json({ error: "مش لاقيه" }, 404); return json({ ok: true, p: r, friends: this.sql.exec("SELECT count(*) n FROM fr WHERE a=?", n).toArray()[0].n, reportsOn: this.sql.exec("SELECT count(*) n FROM reports WHERE lower(target)=lower(?)", n).toArray()[0].n, reportsRows: this.sql.exec("SELECT ts,by,why FROM reports WHERE lower(target)=lower(?) ORDER BY id DESC LIMIT 10", n).toArray() }); }
       if (a === "editq") { const id = b.id | 0, q = clean(b.q, 200), ans = clean(b.a, 80), w = [clean(b.w1, 80), clean(b.w2, 80), clean(b.w3, 80)]; if (!q || !ans || w.some((x) => !x)) return json({ error: "كمّل كل الخانات" }, 400); this.sql.exec("UPDATE cq SET c=?,q=?,a=?,w1=?,w2=?,w3=?,d=?,k=? WHERE id=?", clean(b.c, 20) || "أسئلة الأدمن", q, ans, w[0], w[1], w[2], Math.max(1, Math.min(3, b.d | 0 || 2)), b.k ? 1 : 0, id); return json({ ok: true }); }
       if (a === "addbulk" || a === "importq") {
         let rows = [];
@@ -200,7 +202,7 @@ export class Directory extends DurableObject {
       if (a === "delcat") { this.sql.exec("DELETE FROM cq WHERE c=?", clean(b.cat, 20)); return json({ ok: true }); }
       if (a === "hidecat" || a === "unhidecat") { let h = JSON.parse(this.kvGet("hidecats") || "[]"); const c = clean(b.cat, 20); h = h.filter((x) => x !== c); if (a === "hidecat") h.push(c); this.kvSet("hidecats", JSON.stringify(h)); return json({ ok: true }); }
       if (a === "roominfo") { const code = clean(b.code, 8).toUpperCase(); const r = await this.roomCall(code, "info", {}); if (!r) return json({ error: "الغرفة مش موجودة" }, 404); return json({ ok: true, ...(await r.json()) }); }
-      if (a === "kickp") { await this.roomCall(clean(b.code, 8).toUpperCase(), "kick", { name: clean(b.name, 14), soft: true }); return json({ ok: true }); }
+      if (a === "kickp") { await this.roomCall(clean(b.code, 8).toUpperCase(), "kick", { name: clean(b.name, 16), soft: true }); return json({ ok: true }); }
       if (a === "roommsg") { await this.roomCall(clean(b.code, 8).toUpperCase(), "say", { text: b.text }); return json({ ok: true }); }
       if (a === "maint") { const t = clean(b.text, 200); this.kvSet("maint", t); if (!t) this.sql.exec("DELETE FROM kv WHERE k='maint'"); return json({ ok: true }); }
       if (a === "bumpver") { this.kvSet("ver", String((+(this.kvGet("ver") || 0)) + 1)); return json({ ok: true }); }
@@ -278,7 +280,7 @@ export class Room extends DurableObject {
     const pair = new WebSocketPair(); const [client, server] = Object.values(pair);
     server.accept(); const ctx = { ws: server, token: null };
     server.addEventListener("message", async (ev) => { try { await this.onMsg(ctx, JSON.parse(ev.data)); } catch (e) { this.send(ctx, "notice", { text: "حصلت مشكلة صغيرة" }); } });
-    const gone = () => this.onClose(ctx); server.addEventListener("close", gone); server.addEventListener("error", gone);
+    const gone = () => { try { server.close(); } catch (x) {} this.onClose(ctx); }; server.addEventListener("close", gone); server.addEventListener("error", gone);
     return new Response(null, { status: 101, webSocket: client });
   }
   send(ctx, e, d) { try { ctx.ws.send(JSON.stringify({ e, d })); } catch (x) {} }
@@ -333,8 +335,11 @@ export class Room extends DurableObject {
   }
   onClose(ctx) {
     if (!ctx.token) return; const cur = this.socks.get(ctx.token); if (cur && cur.ws !== ctx.ws) return;
-    this.socks.delete(ctx.token); const p = this.find(ctx.token); if (!p) return; p.online = false;
-    if (this.phase === "lobby") this.remove(p); else { this.fixHost(); this.broadcast(); if (!this.players.some((x) => !x.bot && x.online)) this.stopAll(); }
+    this.socks.delete(ctx.token); const p = this.find(ctx.token); if (!p) return; p.online = false; this.broadcast();
+    setTimeout(() => {
+      const q = this.find(ctx.token); if (!q || q.online || this.socks.has(ctx.token)) return;
+      if (this.phase === "lobby") this.remove(q); else { this.fixHost(); this.broadcast(); if (!this.players.some((x) => !x.bot && x.online)) this.stopAll(); }
+    }, 30000);
   }
   remove(p) {
     this.players = this.players.filter((x) => x !== p); this.socks.delete(p.token); this.lockedOut.delete(p.token);
