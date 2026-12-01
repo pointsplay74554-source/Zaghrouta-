@@ -1,0 +1,14 @@
+{
+  "name": "zaghrouta",
+  "main": "src/index.js",
+  "compatibility_date": "2025-01-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "Room" },
+      { "name": "DIR", "class_name": "Directory" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room", "Directory"] }
+  ]
+}
