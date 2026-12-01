@@ -310,6 +310,15 @@
 .rrow.ok{background:rgba(34,197,94,.16)}.rrow.no{background:rgba(239,68,68,.14)}
 .mn{font-size:13px;color:#cdbfee;font-weight:800;text-align:center;margin:4px 0}
 .vol{width:100%;accent-color:#ff2d78}
+
+.qc{display:flex;gap:6px;overflow-x:auto;padding:6px 0;-webkit-overflow-scrolling:touch}.qc button{flex:0 0 auto;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-weight:800;font-size:13px;white-space:nowrap}
+.em.fr1{box-shadow:0 0 0 2px #cfd8e3}.em.fr2{box-shadow:0 0 0 2px #ffd166,0 0 14px rgba(255,209,102,.7)}.em.fr3{box-shadow:0 0 0 2px #7dd3fc,0 0 18px #38bdf8;animation:glow 1.3s infinite alternate}
+.lvb{display:inline-block;background:rgba(255,209,102,.18);color:#ffd166;border-radius:8px;padding:0 6px;font-size:11px;font-weight:900}
+.pdots{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:10px;width:30px;height:30px;font-size:18px;margin-inline-start:auto}
+#psheet{position:fixed;inset:0;z-index:140;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+#psheet .sh{width:100%;max-width:520px;background:#1a1030;border-radius:22px 22px 0 0;padding:16px;border:1px solid rgba(255,255,255,.14)}
+#psheet .sh button{display:block;width:100%;margin:6px 0}
+.lbtabs{display:flex;gap:8px;margin-bottom:8px}.lbtabs .chip{flex:1;text-align:center}
 </style>
 <div id="splash"><div class="sp-logo">زغروطة</div><div class="sp-e">🎉</div><div class="sp-bar"><i></i></div></div>
 <div id="app" dir="rtl">
@@ -414,7 +423,7 @@
   </section>
 </div>
 <button id="chatFab" style="display:none">💬</button>
-<div id="chatBox"><div class="chh"><b>💬 شات الغرفة</b><button id="chatX" class="chip">✖</button></div><div id="chatLog"></div><div class="row"><input id="chatIn" maxlength="120" placeholder="اكتب رسالة..." style="flex:3"/><button class="btn" id="chatSend" style="flex:1">إرسال</button></div></div>
+<div id="chatBox"><div class="chh"><b>💬 شات الغرفة</b><button id="chatX" class="chip">✖</button></div><div id="chatLog"></div><div class="qc" id="qc"></div><div class="row"><input id="chatIn" maxlength="120" placeholder="اكتب رسالة..." style="flex:3"/><button class="btn" id="chatSend" style="flex:1">إرسال</button></div></div>
 <div id="fx"></div>
 <div id="toast"></div>
 
@@ -484,6 +493,7 @@
     if (P.lastN === n) return;
     P.streak = P.lastN === n - 1 ? P.streak + 1 : 1;
     P.lastN = n; P.bestStreak = Math.max(P.bestStreak, P.streak);
+    { const R = { 3: 50, 7: 150, 14: 300, 30: 800 }[P.streak]; if (R) { P.coins = (P.coins || 0) + R; setTimeout(() => { try { toast("🔥 سلسلة " + arNum(P.streak) + " أيام! +" + arNum(R) + " 🪙"); } catch (e) {} }, 3500); } }
     if (P.daily.n !== n) P.daily = { n, ok: false, right: false };
     save();
   }
@@ -818,7 +828,8 @@
     s.players.forEach((p) => {
       const d = document.createElement("div");
       d.className = "pchip" + (p.isYou ? " you" : "");
-      d.innerHTML = '<span class="em">' + esc(p.avatar) + '</span><span style="min-width:0"><span class="nm">' + esc(p.name) + (p.isYou ? " (إنت)" : "") + '</span><div class="sub">' + (p.isHost ? '<span class="badge">هوست</span> ' : "") + (p.bot ? "🤖 بوت" : "") + "</div></span>";
+      d.innerHTML = '<span class="em' + (p.lv >= 10 ? " fr3" : p.lv >= 6 ? " fr2" : p.lv >= 3 ? " fr1" : "") + '">' + esc(p.avatar) + '</span><span style="min-width:0"><span class="nm">' + esc(p.name) + (p.isYou ? " (إنت)" : "") + '</span><div class="sub">' + (p.isHost ? '<span class="badge">هوست</span> ' : "") + (p.lv ? '<span class="lvb">⭐' + arNum(p.lv) + "</span> " : "") + (p.bot ? "🤖 بوت" : "") + "</div></span>" + (s.online && !p.isYou && !p.bot ? '<button class="pdots">⋯</button>' : "");
+      const pd = d.querySelector(".pdots"); if (pd) pd.onclick = () => window.__pSheet && window.__pSheet(p, s);
       wrap.appendChild(d);
     });
     const pool = P.kids ? kidsPool() : BANK;
@@ -918,7 +929,7 @@
     const list = s.final || [];
     const [p1, p2, p3] = list;
     const pod = (p, cls, medal) => p
-      ? '<div class="pod ' + cls + '"><div class="em">' + esc(p.avatar) + '</div><div class="nm">' + esc(p.name) + '</div><div class="bar">' + medal + '</div><div class="sc">' + arNum(p.score) + " نقطة</div></div>"
+      ? '<div class="pod ' + cls + '"><div class="em' + (p.lv >= 10 ? " fr3" : p.lv >= 6 ? " fr2" : p.lv >= 3 ? " fr1" : "") + '">' + esc(p.avatar) + '</div><div class="nm">' + esc(p.name) + '</div><div class="bar">' + medal + '</div><div class="sc">' + arNum(p.score) + " نقطة</div></div>"
       : '<div class="pod ' + cls + '"><div class="bar" style="height:40px"></div></div>';
     $("#podium").innerHTML = pod(p2, "p2", "🥈") + pod(p1, "p1", "🥇") + pod(p3, "p3", "🥉");
     $("#finalList").innerHTML = list.map((p, i) => arNum(i + 1) + ". " + esc(p.avatar) + " " + esc(p.name) + " — <b>" + arNum(p.score) + "</b> نقطة").join("<br>");
@@ -1531,7 +1542,7 @@
         else if (x.e === "reaction") { if (handlers.reaction) handlers.reaction(x.d); }
         else if (x.e === "notice") toast(x.d.text);
         else if (x.e === "joined") { chatLog = x.d.chat || []; drawChat(); }
-        else if (x.e === "chat") { chatLog.push(x.d); if (!$("#chatBox").classList.contains("on")) { unread++; } drawChat(); }
+        else if (x.e === "chat") { if (mutedL().includes(String(x.d.name).toLowerCase())) return; chatLog.push(x.d); if (!$("#chatBox").classList.contains("on")) { unread++; } drawChat(); }
         else if (x.e === "kicked") { toast(x.d.reason || "اتفصلت"); me.closed = true; leaveOnl(false); show("s-home"); if (x.d.auth) { P.acct = null; save(); showAuth(); } }
       };
       ws.onclose = () => { if (me.closed || onl !== me) return; if (retry < 6) { retry++; toast("الاتصال اتقطع... بحاول تاني"); setTimeout(() => { if (onl === me && !me.closed) open(); }, 1500); } else { toast("الاتصال انقطع"); leaveOnl(false); show("s-home"); } };
@@ -1558,11 +1569,32 @@
     const bar = $("#onlBar");
     if (on && s.phase === "lobby") { bar.style.display = "block"; bar.innerHTML = '<div class="status">كود الغرفة (ابعته لصحابك)</div><div class="big-t" style="letter-spacing:6px;direction:ltr">' + esc(s.code) + '</div><div class="row"><button class="btn ghost" id="cpCode">📋 انسخ</button><button class="btn ghost" id="shCode">📤 شارك</button></div>' + (s.you.isHost ? "" : '<div class="status">الهوست هو اللي بيبدأ اللعبة ⏳</div>'); 
       $("#cpCode").onclick = () => { try { navigator.clipboard.writeText(s.code); } catch (e) {} toast("اتنسخ ✅"); };
-      $("#shCode").onclick = () => { const t = "تعالى العب زغروطة! كود الغرفة: " + s.code; if (navigator.share) navigator.share({ text: t }).catch(() => {}); else { try { navigator.clipboard.writeText(t); } catch (e) {} toast("اتنسخ ✅"); } }; }
+      $("#shCode").onclick = () => { const t = "تعالى العب زغروطة! كود الغرفة: " + s.code + (isWeb() ? "\n" + location.origin + "/?room=" + s.code : ""); if (navigator.share) navigator.share({ text: t }).catch(() => {}); else { try { navigator.clipboard.writeText(t); } catch (e) {} toast("اتنسخ ✅"); } }; }
     else bar.style.display = "none";
-    if (on && s.phase === "final" && !scored) { scored = true; if (P.acct && P.srv) { const rank = s.final ? s.final.findIndex((f) => f.name === s.you.name) : -1; api("/api/score", { token: P.acct.token, xp: Math.round(s.you.score / 10), win: rank === 0 }).catch(() => {}); } }
+    if (on && s.phase === "final" && !scored) { scored = true; onlDaily(); if (P.acct && P.srv) { const rank = s.final ? s.final.findIndex((f) => f.name === s.you.name) : -1; api("/api/score", { token: P.acct.token, xp: Math.round(s.you.score / 10), win: rank === 0 }).catch(() => {}); } }
     if (s.phase !== "final") scored = false;
   };
+  /* ---- شات + أدوات اللاعبين ---- */
+  const mutedL = () => { try { return JSON.parse(LS.getItem("zg_mutedp") || "[]"); } catch (e) { return []; } };
+  const QUICK = ["يلا بينا 🔥", "حظ سعيد 🍀", "ايه ده! 😱", "GG 👏", "لحظة ✋", "إنت جامد 😎", "هههه 😂", "استنوني ⏳", "هكسبكم 😈"];
+  if ($("#qc")) { $("#qc").innerHTML = QUICK.map((t) => "<button>" + t + "</button>").join(""); $("#qc").querySelectorAll("button").forEach((b) => { b.onclick = () => { window.__onl("chat", { text: b.textContent }); }; }); }
+  window.__pSheet = (p, s) => {
+    const old = $("#psheet"); if (old) old.remove(); const d = document.createElement("div"); d.id = "psheet"; const m = mutedL().includes(p.name.toLowerCase());
+    d.innerHTML = '<div class="sh"><div class="big-t" style="text-align:center">' + esc(p.avatar) + " " + esc(p.name) + '</div><button class="btn ghost" data-a="prof">👤 البروفايل</button><button class="btn ghost" data-a="mute">' + (m ? "🔊 فك الكتم عندي" : "🔇 اكتم شاته عندي") + '</button><button class="btn ghost" data-a="rep">🚩 بلّغ عن اللاعب</button>' + (s.you.isHost ? '<button class="btn ghost" data-a="kick">🚪 اطرده من الغرفة</button>' : "") + '<button class="btn ghost" data-a="x">إغلاق</button></div>';
+    document.body.appendChild(d); d.onclick = (e) => { if (e.target === d) d.remove(); };
+    d.querySelectorAll("[data-a]").forEach((b) => { b.onclick = async () => { const a = b.dataset.a; d.remove();
+      if (a === "mute") { let l = mutedL(), k = p.name.toLowerCase(); l = m ? l.filter((x) => x !== k) : l.concat(k); LS.setItem("zg_mutedp", JSON.stringify(l)); toast(m ? "اتفك الكتم" : "🔇 اتكتم عندك"); }
+      else if (a === "kick") { window.__onl("kick", { token: p.token }); }
+      else if (a === "prof") { profScr(p.name, true); }
+      else if (a === "rep") { const R = ["ألفاظ وحشة", "بيضايق اللاعبين", "اسم أو صورة مش مناسبة", "غش أو إزعاج"]; const w = document.createElement("div"); w.id = "psheet"; w.innerHTML = '<div class="sh"><div class="big-t" style="text-align:center">🚩 سبب البلاغ</div>' + R.map((r) => '<button class="btn ghost" data-r="' + r + '">' + r + "</button>").join("") + '<button class="btn ghost" data-r="">إلغاء</button></div>'; document.body.appendChild(w);
+        w.querySelectorAll("[data-r]").forEach((x) => { x.onclick = async () => { w.remove(); if (!x.dataset.r) return; try { await api("/api/report", { token: P.acct.token, name: p.name, why: x.dataset.r, room: onlCode }); toast("✅ وصل البلاغ للأدمن"); } catch (e) { err(e); } }; }); } }; });
+  };
+  /* ---- تحدي اليوم + سلاسل ---- */
+  function onlDaily() {
+    const n = dayNum(); if (!P.donl || P.donl.n !== n) P.donl = { n, c: 0, done: false }; P.donl.c++;
+    if (P.donl.c >= 3 && !P.donl.done) { P.donl.done = true; P.coins = (P.coins || 0) + 100; setTimeout(() => { toast("🎁 خلصت تحدي اليوم! +١٠٠ 🪙"); sndLevel(); confetti(60); }, 2500); }
+    save();
+  }
   /* ---- شات ---- */
   function drawChat() {
     const l = $("#chatLog"); if (!l) return;
@@ -1582,6 +1614,7 @@
     X("🌐 أونلاين",
       (isWeb() ? "" : '<div class="card"><label class="label">رابط السيرفر</label><input id="oSrv" dir="ltr" placeholder="https://zaghrouta.xxx.workers.dev" value="' + esc(P.srv) + '"/><div class="row"><button class="btn ghost" id="oSave">💾 احفظ واختبر</button></div></div>') +
       (logged ? '<div class="card" style="text-align:center"><div class="status">مسجّل دخول باسم</div><div class="big-t">' + esc(P.acct.avatar || P.avatar) + " " + esc(P.acct.name) + '</div><div class="row"><button class="btn ghost" id="oPw">🔑 غيّر كلمة السر</button><button class="btn ghost" id="oOut">🚪 خروج</button></div></div>' : '<div class="card status">اكتب رابط السيرفر الأول.</div>') +
+      (logged && P.friendsCache && P.friendsCache.me ? '<div class="card status">⭐ مستوى ' + arNum(lvOf(P.friendsCache.me.xp)) + " • " + arNum(P.friendsCache.me.xp) + " XP • " + arNum(P.friendsCache.me.wins) + " فوز<br>🎯 تحدي اليوم: العب ٣ جولات أونلاين = ١٠٠ 🪙 (" + arNum(Math.min(3, P.donl && P.donl.n === dayNum() ? P.donl.c : 0)) + "/٣)</div>" : "") +
       (logged ? '<div class="card"><button class="btn" id="oNew">🆕 اعمل غرفة</button><label class="sw" style="margin:6px 0"><span>غرفة عامة (أي حد يشوفها)</span><button class="tg" id="oPub"></button></label>' +
         '<div class="row"><input id="oCode" dir="ltr" maxlength="6" placeholder="كود الغرفة" style="flex:2;text-transform:uppercase"/><button class="btn ghost" id="oJoin" style="flex:1">ادخل</button></div></div>' +
         '<button class="btn ghost" id="oRooms">🌐 الغرف العامة</button><button class="btn ghost" id="oFr">👥 أصحابي</button><button class="btn ghost" id="oLb">🏅 الترتيب العام</button>' : ""));
@@ -1600,8 +1633,25 @@
     try { const r = await api("/api/rooms"); X("🌐 الغرف العامة", (r.rooms.length ? r.rooms.map((x) => '<button class="btn ghost" data-c="' + esc(x.code) + '">' + esc(x.host || "؟") + " — " + esc(x.cat) + " — " + arNum(x.count) + " لاعب (" + esc(x.code) + ")</button>").join("") : '<div class="card status">مفيش غرف عامة دلوقتي. اعمل غرفة وخليها عامة!</div>') + '<button class="btn ghost" id="oBk">⬅️ رجوع</button>');
       document.querySelectorAll("#xbody [data-c]").forEach((b) => { b.onclick = () => connect(b.dataset.c, false); }); $("#oBk").onclick = onlineHub; } catch (e) { err(e); onlineHub(); }
   }
-  async function lbScr() {
-    try { const r = await api("/api/leaderboard"); X("🏅 الترتيب العام", r.rows.length ? r.rows.map((x, i) => '<div class="card" style="display:flex;justify-content:space-between;gap:8px"><b>' + (["🥇", "🥈", "🥉"][i] || arNum(i + 1) + ".") + " " + esc(x.avatar) + " " + esc(x.name) + "</b><span>" + arNum(x.xp) + " XP • " + arNum(x.wins) + " فوز</span></div>").join("") + '<button class="btn ghost" id="oBk">⬅️ رجوع</button>' : '<div class="card status">لسه مفيش ترتيب</div><button class="btn ghost" id="oBk">⬅️ رجوع</button>'); $("#oBk").onclick = onlineHub; } catch (e) { err(e); }
+  const lvOf = (xp) => Math.floor(Math.sqrt((xp || 0) / 40)) + 1;
+  async function profScr(name, back) {
+    try { const r = await api("/api/profile", { name }); const p = r.p; const lv = lvOf(p.xp);
+      X("👤 " + esc(p.name), '<div class="card" style="text-align:center"><div style="font-size:54px">' + esc(p.avatar) + '</div><div class="big-t">' + esc(p.name) + '</div><div class="status">' + (p.online ? "🟢 أونلاين" : "⚫ مش أونلاين") + '</div><div class="row" style="justify-content:center"><span class="lvb">⭐ مستوى ' + arNum(lv) + "</span></div></div>" +
+        '<div class="card">🏅 الترتيب العام: <b>#' + arNum(p.rank) + "</b><br>✨ " + arNum(p.xp) + " XP<br>🏆 " + arNum(p.wins) + " فوز • 🎮 " + arNum(p.games) + " جولة</div>" +
+        (P.acct && p.name.toLowerCase() !== P.acct.name.toLowerCase() ? '<button class="btn ghost" id="pfAdd">➕ ضيفه صاحب</button>' : "") + '<button class="btn ghost" id="oBk">⬅️ رجوع</button>');
+      if ($("#pfAdd")) $("#pfAdd").onclick = async () => { try { await api("/api/friend", { token: P.acct.token, name: p.name }); toast("اتضاف ✅"); } catch (e) { err(e); } };
+      $("#oBk").onclick = back ? () => { show("s-lobby"); } : lbScr;
+    } catch (e) { err(e); }
+  }
+  async function lbScr(wk) {
+    if (wk !== true && wk !== false) wk = true;
+    try { const r = await api("/api/leaderboard", { token: P.acct ? P.acct.token : "" }); const rows = wk ? r.week : r.rows;
+      X("🏅 الترتيب", '<div class="lbtabs"><button class="chip' + (wk ? " on" : "") + '" id="lbW">📅 الأسبوع</button><button class="chip' + (wk ? "" : " on") + '" id="lbA">🌍 كل الوقت</button></div>' +
+        (r.my ? '<div class="card status">ترتيبك العام: <b>#' + arNum(r.my.rank) + "</b> • " + arNum(wk ? r.my.wxp : r.my.xp) + " XP</div>" : "") +
+        (rows.length ? rows.map((x, i) => '<div class="card" data-p="' + esc(x.name) + '" style="display:flex;justify-content:space-between;gap:8px"><b>' + (["🥇", "🥈", "🥉"][i] || arNum(i + 1) + ".") + " " + esc(x.avatar) + " " + esc(x.name) + '</b><span><span class="lvb">⭐' + arNum(lvOf(x.xp)) + "</span> " + arNum(x.xp) + " XP</span></div>").join("") : '<div class="card status">' + (wk ? "لسه محدش لعب الأسبوع ده. كون إنت الأول!" : "لسه مفيش ترتيب") + "</div>") + '<div class="status">الأسبوع بيبدأ كل سبت</div><button class="btn ghost" id="oBk">⬅️ رجوع</button>');
+      $("#oBk").onclick = onlineHub; $("#lbW").onclick = () => lbScr(true); $("#lbA").onclick = () => lbScr(false);
+      document.querySelectorAll("#xbody [data-p]").forEach((c) => { c.onclick = () => profScr(c.dataset.p, false); });
+    } catch (e) { err(e); }
   }
   async function friendsScr() {
     if (!P.acct) { toast("سجّل دخول الأول"); return; }
@@ -1647,7 +1697,7 @@
       '<label class="au-f"><span>🔒</span><input id="auP" type="password" maxlength="64" autocomplete="' + (reg ? "new-password" : "current-password") + '" placeholder="كلمة السر"/><button type="button" class="au-eye" id="auE">👁️</button></label>' +
       (reg ? '<label class="au-f"><span>🔒</span><input id="auC" type="password" maxlength="64" autocomplete="new-password" placeholder="تأكيد كلمة السر"/></label><div class="au-hint">اسم من ٣ حروف على الأقل • كلمة سر ٦ حروف أو أكتر</div>' : "") +
       '<div class="au-err" id="auErr">' + esc(msg || "") + '</div><button class="btn" id="auGo">' + (reg ? "🚀 إنشاء الحساب" : "▶️ دخول") + '</button>' +
-      '<button class="au-skip" id="auSkip">تخطي، هلعب لوحدي (من غير أونلاين)</button></div></div>';
+      '<button class="au-skip" id="auSkip">تخطي، هلعب لوحدي (من غير أونلاين)</button><div class="au-hint" style="text-align:center;margin:10px 0 18px">بالتسجيل إنت موافق على <a href="#" id="auTerms" style="color:#ffd166">الشروط والخصوصية</a></div></div></div>';
     el.querySelectorAll(".au-tabs button").forEach((b) => { b.onclick = () => { authMode = b.dataset.m; showAuth(); }; });
     $("#auE").onclick = () => { const t = $("#auP").type === "password" ? "text" : "password"; $("#auP").type = t; if ($("#auC")) $("#auC").type = t; };
     $("#auSkip").onclick = () => { el.style.display = "none"; };
@@ -1660,10 +1710,10 @@
       $("#auGo").disabled = true; $("#auGo").textContent = "⏳ ثواني...";
       try {
         const r = await api(reg ? "/api/register" : "/api/login", { name: n, pw, avatar: P.avatar });
-        P.acct = { token: r.token, name: r.name, avatar: r.avatar || P.avatar }; P.name = r.name; $("#nameIn").value = r.name; save(); drawProf(); startPing(); el.style.display = "none"; sndLevel(); toast("✅ أهلاً يا " + r.name); showAnn(r.announce);
+        P.acct = { token: r.token, name: r.name, avatar: r.avatar || P.avatar }; P.name = r.name; $("#nameIn").value = r.name; save(); drawProf(); startPing(); el.style.display = "none"; tryPending(); sndLevel(); toast("✅ أهلاً يا " + r.name); showAnn(r.announce);
       } catch (e) { $("#auGo").disabled = false; $("#auGo").textContent = reg ? "🚀 إنشاء الحساب" : "▶️ دخول"; E(e.message || "حصلت مشكلة"); }
     };
-    $("#auGo").onclick = go; el.querySelectorAll("input").forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }));
+    $("#auTerms").onclick = (e) => { e.preventDefault(); showTerms(); }; $("#auGo").onclick = go; el.querySelectorAll("input").forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }));
   }
   if (isWeb() && P.srv && !P.acct) setTimeout(() => showAuth(), FAST ? 0 : 1500);
   else if (P.acct) fetch(srvHttp() + "/api/announce").then((r) => r.json()).then((r) => { showAnn(r.announce); checkSrv(r); }).catch(() => {});
@@ -1676,6 +1726,19 @@
     setTimeout(done, 2400); it.onclick = done;
     document.addEventListener("pointerdown", () => { sndWhoosh(); }, { once: true });
   }
+  /* ---- لينك الدعوة ---- */
+  { const q = new URLSearchParams(location.search).get("room"); if (q && /^[A-Za-z]{3,6}$/.test(q)) { window.__pendingRoom = q.toUpperCase(); try { history.replaceState(null, "", location.pathname); } catch (e) {} } }
+  function tryPending() { setTimeout(() => { const c = window.__pendingRoom; if (c && P.acct) { window.__pendingRoom = null; started(); connect(c, false); } }, 1200); }
+  if (P.acct) tryPending();
+  /* ---- الشروط والخصوصية + لا إنترنت + سيرفيس وركر ---- */
+  function showTerms() {
+    const d = document.createElement("div"); d.id = "annBox"; d.style.zIndex = 400;
+    d.innerHTML = '<div class="ann" style="text-align:right;max-height:80vh;overflow:auto"><div class="big-t" style="text-align:center">📜 الشروط والخصوصية</div><div class="annt" style="font-size:14px;line-height:1.9">• بنحفظ اسم المستخدم وصورتك ونقاطك وأصحابك عشان اللعبة تشتغل. كلمة السر بتتخزن مشفّرة ومحدش يقدر يشوفها.<br>• الشات عام داخل الغرفة: ممنوع الألفاظ الوحشة أو إزعاج اللاعبين. الأدمن ممكن يكتم أو يحظر أي حساب مخالف.<br>• اللعبة للتسلية. النقاط والعملات مالهاش قيمة مادية.<br>• ممكن نمسح الحسابات اللي مش بتتستخدم من فترة طويلة.<br>• لو عايز حسابك يتمسح كلّم الأدمن.</div><button class="btn" id="trOk">تمام 👍</button></div>';
+    document.body.appendChild(d); $("#trOk").onclick = () => d.remove();
+  }
+  window.addEventListener("offline", () => { if ($("#sysBox")) return; const d = document.createElement("div"); d.id = "sysBox"; d.dataset.k = "o"; d.innerHTML = '<div class="ann"><div style="font-size:44px">📡</div><div class="big-t">مفيش إنترنت</div><div class="annt">اتأكد من النت وارجع. تقدر تكمل تلعب لوحدك من غير أونلاين.</div><button class="btn" id="sysGo">🔄 جرّب تاني</button><button class="btn ghost" id="sysX" style="margin-top:8px">كمّل من غير نت</button></div>'; document.body.appendChild(d); $("#sysGo").onclick = () => { if (navigator.onLine) location.reload(); else toast("لسه مفيش نت"); }; $("#sysX").onclick = () => d.remove(); });
+  window.addEventListener("online", () => { const o = $("#sysBox"); if (o && o.dataset.k === "o") o.remove(); toast("✅ النت رجع"); });
+  if (isWeb() && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 /* ---------- تشغيل ---------- */
   touchStreak(); applyTheme(); drawProf(); checkBadges();
   startTick();
