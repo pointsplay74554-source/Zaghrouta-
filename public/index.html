@@ -378,6 +378,7 @@
     <div class="topbar">
       <span class="pill" id="qnum">سؤال ١/١٢</span>
       <span class="pill" id="cat">—</span>
+      <button class="pill" id="leaveBtn3" style="border:0;cursor:pointer">🚪 اخرج</button>
     </div>
     <div class="timer"><i id="tbar"></i></div>
     <div class="qcard" id="qcard"><div class="qtext" id="qtext">…</div></div>
@@ -815,6 +816,8 @@
   };
   $("#startBtn").onclick = () => { audio(); socket.emit("start"); };
   $("#botBtn").onclick = () => { audio(); sndPop(); socket.emit("addBots", { count: 1 }); };
+  let lvT = 0;
+  $("#leaveBtn3").onclick = () => { const b = $("#leaveBtn3"); if (!lvT) { b.textContent = "⚠️ متأكد؟ اضغط تاني"; lvT = setTimeout(() => { lvT = 0; b.textContent = "🚪 اخرج"; }, 3000); return; } clearTimeout(lvT); lvT = 0; b.textContent = "🚪 اخرج"; $("#leaveBtn").onclick(); };
   $("#leaveBtn").onclick = $("#leaveBtn2").onclick = () => { Music.scene("home"); socket.emit("leave"); S = null; lastPhase = ""; drawProf(); show("s-home"); };
   $("#againBtn").onclick = () => { audio(); socket.emit("again"); };
   document.querySelectorAll(".reacts button").forEach((b) => { b.onclick = () => { audio(); socket.emit("reaction", { emoji: b.dataset.e }); buzz(12); }; });
@@ -1278,7 +1281,9 @@
       '<div class="card"><div class="label">🎵 صوت الموسيقى</div><input type="range" class="vol" id="vMus" min="0" max="100" value="' + Math.round((P.mvol == null ? 0.55 : P.mvol) * 100) + '"><div class="label" style="margin-top:10px">🔊 صوت المؤثرات</div><input type="range" class="vol" id="vSfx" min="0" max="100" value="' + Math.round((P.svol == null ? 0.85 : P.svol) * 100) + '"></div>' +
       '<div class="card">' + sw("tgMusic", "🎵 موسيقى خلفية", P.music) + sw("tgSfx", "🔊 المؤثرات الصوتية", P.sfx) + sw("tgKids", "👶 وضع الأطفال (أسئلة مناسبة وأسهل)", P.kids) + "</div>" +
       '<div class="card"><div class="label">الصعوبة الافتراضية للجرس</div><div class="chips">' + [[0, "🎲 مختلط"], [1, "😊 سهل"], [2, "😎 متوسط"], [3, "🔥 صعب"]].map((d) => '<button class="chip' + (P.diff === d[0] ? " on" : "") + '" data-df="' + d[0] + '">' + d[1] + "</button>").join("") + "</div></div>" +
+      '<div class="card" style="text-align:center">' + (P.acct ? '<div class="status">مسجّل دخول باسم</div><div class="big-t">' + esc(P.acct.name) + '</div><button class="btn ghost" id="outBtn">🚪 تسجيل خروج</button>' : '<div class="status">مش مسجّل دخول</div><button class="btn" id="inBtn">🔑 تسجيل دخول</button>') + '</div>' +
       '<button class="btn ghost" id="resetBtn">🗑️ امسح كل تقدمي</button>';
+    if ($("#outBtn")) $("#outBtn").onclick = () => { window.__logout(); window.__login(); }; if ($("#inBtn")) $("#inBtn").onclick = () => window.__login();
     document.querySelectorAll("#setBody [data-th]").forEach((b) => { b.onclick = () => { P.theme = b.dataset.th; save(); applyTheme(); drawSettings(); sndPop(); }; });
     document.querySelectorAll("#setBody [data-df]").forEach((b) => { b.onclick = () => { P.diff = +b.dataset.df; save(); drawSettings(); sndPop(); }; });
     $("#vMus").oninput = (e) => { audio(); P.mvol = e.target.value / 100; setVol(); }; $("#vMus").onchange = () => save();
@@ -1514,7 +1519,7 @@
   P.st.domWins = P.st.domWins || 0;
 
   /* ============ أونلاين (سيرفر Cloudflare) ============ */
-  P.srv = P.srv || ""; P.acct = P.acct || null; if (/^https?:$/.test(location.protocol)) P.srv = location.origin; save();
+  P.srv = P.srv || ""; P.acct = P.acct || null; const DEF_SRV = "https://zaghrouta.adamhaitham449.workers.dev"; P.srv = (/^https?:$/.test(location.protocol) && /(workers\.dev|localhost|127\.0\.0\.1)$/.test(location.hostname)) ? location.origin : DEF_SRV; save();
   let onl = null, onlCode = "", chatLog = [], unread = 0, scored = false, retry = 0, pingIv = null;
   const srvHttp = () => P.srv.replace(/\/+$/, "");
   const srvWs = () => srvHttp().replace(/^http/, "ws");
@@ -1545,13 +1550,19 @@
         else if (x.e === "chat") { if (mutedL().includes(String(x.d.name).toLowerCase())) return; chatLog.push(x.d); if (!$("#chatBox").classList.contains("on")) { unread++; } drawChat(); }
         else if (x.e === "kicked") { toast(x.d.reason || "اتفصلت"); me.closed = true; leaveOnl(false); show("s-home"); if (x.d.auth) { P.acct = null; save(); showAuth(); } }
       };
-      ws.onclose = () => { if (me.closed || onl !== me) return; if (retry < 6) { retry++; toast("الاتصال اتقطع... بحاول تاني"); setTimeout(() => { if (onl === me && !me.closed) open(); }, 1500); } else { toast("الاتصال انقطع"); leaveOnl(false); show("s-home"); } };
+      ws.onclose = () => { if (me.closed || onl !== me) return; if (retry < 40) { retry++; if (retry === 1 || retry % 8 === 0) toast("📡 الاتصال اتقطع... بحاول أرجّعك"); setTimeout(() => { if (onl === me && !me.closed) open(); }, Math.min(1000 + retry * 700, 4000)); } else { toast("الاتصال انقطع"); leaveOnl(false); show("s-home"); } };
       ws.onerror = () => {};
     };
     open();
+    clearInterval(hbIv); hbIv = setInterval(() => { if (!onl || onl.closed) return; if (onl.ws.readyState === 1) { try { onl.ws.send(JSON.stringify({ e: "ping" })); } catch (e) {} } else if (onl.ws.readyState > 1) { retry = 0; open(); } }, 8000);
+    reopenFn = () => { if (onl && !onl.closed && onl.ws.readyState > 1) { retry = 0; open(); } };
   }
+  let hbIv = null, reopenFn = null;
+  window.addEventListener("online", () => { if (reopenFn) reopenFn(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && reopenFn) reopenFn(); });
   let S0 = null;
   function leaveOnl(silent) {
+    clearInterval(hbIv); reopenFn = null;
     if (onl) { onl.closed = true; try { onl.ws.send(JSON.stringify({ e: "leave" })); onl.ws.close(); } catch (e) {} }
     onl = null; window.__onlOn = false; onlCode = ""; document.body.classList.remove("onl", "guest"); $("#chatFab").style.display = "none"; $("#chatBox").classList.remove("on"); const b = $("#onlBar"); if (b) b.style.display = "none";
     if (!silent) { S = null; lastPhase = ""; }
@@ -1569,7 +1580,7 @@
     const bar = $("#onlBar");
     if (on && s.phase === "lobby") { bar.style.display = "block"; bar.innerHTML = '<div class="status">كود الغرفة (ابعته لصحابك)</div><div class="big-t" style="letter-spacing:6px;direction:ltr">' + esc(s.code) + '</div><div class="row"><button class="btn ghost" id="cpCode">📋 انسخ</button><button class="btn ghost" id="shCode">📤 شارك</button></div>' + (s.you.isHost ? "" : '<div class="status">الهوست هو اللي بيبدأ اللعبة ⏳</div>'); 
       $("#cpCode").onclick = () => { try { navigator.clipboard.writeText(s.code); } catch (e) {} toast("اتنسخ ✅"); };
-      $("#shCode").onclick = () => { const t = "تعالى العب زغروطة! كود الغرفة: " + s.code + (isWeb() ? "\n" + location.origin + "/?room=" + s.code : ""); if (navigator.share) navigator.share({ text: t }).catch(() => {}); else { try { navigator.clipboard.writeText(t); } catch (e) {} toast("اتنسخ ✅"); } }; }
+      $("#shCode").onclick = () => { const t = "تعالى العب زغروطة! كود الغرفة: " + s.code + "\n" + srvHttp() + "/?room=" + s.code; if (navigator.share) navigator.share({ text: t }).catch(() => {}); else { try { navigator.clipboard.writeText(t); } catch (e) {} toast("اتنسخ ✅"); } }; }
     else bar.style.display = "none";
     if (on && s.phase === "final" && !scored) { scored = true; onlDaily(); if (P.acct && P.srv) { const rank = s.final ? s.final.findIndex((f) => f.name === s.you.name) : -1; api("/api/score", { token: P.acct.token, xp: Math.round(s.you.score / 10), win: rank === 0 }).catch(() => {}); } }
     if (s.phase !== "final") scored = false;
@@ -1612,7 +1623,7 @@
     if (!P.acct && P.srv) { showAuth(); return; }
     const logged = P.acct && P.srv;
     X("🌐 أونلاين",
-      (isWeb() ? "" : '<div class="card"><label class="label">رابط السيرفر</label><input id="oSrv" dir="ltr" placeholder="https://zaghrouta.xxx.workers.dev" value="' + esc(P.srv) + '"/><div class="row"><button class="btn ghost" id="oSave">💾 احفظ واختبر</button></div></div>') +
+      ""+
       (logged ? '<div class="card" style="text-align:center"><div class="status">مسجّل دخول باسم</div><div class="big-t">' + esc(P.acct.avatar || P.avatar) + " " + esc(P.acct.name) + '</div><div class="row"><button class="btn ghost" id="oPw">🔑 غيّر كلمة السر</button><button class="btn ghost" id="oOut">🚪 خروج</button></div></div>' : '<div class="card status">اكتب رابط السيرفر الأول.</div>') +
       (logged && P.friendsCache && P.friendsCache.me ? '<div class="card status">⭐ مستوى ' + arNum(lvOf(P.friendsCache.me.xp)) + " • " + arNum(P.friendsCache.me.xp) + " XP • " + arNum(P.friendsCache.me.wins) + " فوز<br>🎯 تحدي اليوم: العب ٣ جولات أونلاين = ١٠٠ 🪙 (" + arNum(Math.min(3, P.donl && P.donl.n === dayNum() ? P.donl.c : 0)) + "/٣)</div>" : "") +
       (logged ? '<div class="card"><button class="btn" id="oNew">🆕 اعمل غرفة</button><label class="sw" style="margin:6px 0"><span>غرفة عامة (أي حد يشوفها)</span><button class="tg" id="oPub"></button></label>' +
@@ -1657,7 +1668,7 @@
     if (!P.acct) { toast("سجّل دخول الأول"); return; }
     try {
       const r = await api("/api/ping", { token: P.acct.token, room: onlCode });
-      X("👥 أصحابي", '<div class="card"><div class="row"><input id="fN" maxlength="14" placeholder="اسم صاحبك" style="flex:2"/><button class="btn ghost" id="fAdd" style="flex:1">➕ ضيف</button></div></div>' +
+      X("👥 أصحابي", '<div class="card"><div class="row"><input id="fN" maxlength="16" placeholder="اسم صاحبك" style="flex:2"/><button class="btn ghost" id="fAdd" style="flex:1">➕ ضيف</button></div></div>' +
         (r.requests.length ? '<div class="card"><div class="label">ضافوك</div>' + r.requests.map((n) => '<button class="btn ghost" data-a="' + esc(n) + '">➕ ضيف ' + esc(n) + " كمان</button>").join("") + "</div>" : "") +
         (r.friends.length ? r.friends.map((f) => '<div class="card" style="display:flex;align-items:center;gap:8px;justify-content:space-between"><b>' + (f.online ? "🟢" : "⚫") + " " + esc(f.avatar) + " " + esc(f.name) + "</b>" + (f.room ? '<button class="chip" data-j="' + esc(f.room) + '">🎮 ادخل (' + esc(f.room) + ")</button>" : '<button class="chip" data-r="' + esc(f.name) + '">🗑️</button>') + "</div>").join("") : '<div class="card status">مفيش أصحاب لسه</div>') + '<button class="btn ghost" id="oBk">⬅️ رجوع</button>');
       $("#fAdd").onclick = async () => { try { await api("/api/friend", { token: P.acct.token, name: $("#fN").value }); toast("اتضاف ✅"); friendsScr(); } catch (e) { err(e); } };
@@ -1693,9 +1704,9 @@
     const reg = authMode === "reg";
     el.innerHTML = '<div class="au-in"><div class="au-cover">' + COVER + '<div class="au-fade"></div></div><div class="au-card">' +
       '<div class="au-tabs"><button data-m="login" class="' + (reg ? "" : "on") + '">تسجيل دخول</button><button data-m="reg" class="' + (reg ? "on" : "") + '">إنشاء حساب</button></div>' +
-      '<label class="au-f"><span>👤</span><input id="auN" maxlength="14" autocomplete="username" placeholder="اسم المستخدم"/></label>' +
+      '<label class="au-f"><span>👤</span><input id="auN" maxlength="16" autocomplete="username" placeholder="اسم المستخدم"/></label>' +
       '<label class="au-f"><span>🔒</span><input id="auP" type="password" maxlength="64" autocomplete="' + (reg ? "new-password" : "current-password") + '" placeholder="كلمة السر"/><button type="button" class="au-eye" id="auE">👁️</button></label>' +
-      (reg ? '<label class="au-f"><span>🔒</span><input id="auC" type="password" maxlength="64" autocomplete="new-password" placeholder="تأكيد كلمة السر"/></label><div class="au-hint">اسم من ٣ حروف على الأقل • كلمة سر ٦ حروف أو أكتر</div>' : "") +
+      (reg ? '<label class="au-f"><span>🔒</span><input id="auC" type="password" maxlength="64" autocomplete="new-password" placeholder="تأكيد كلمة السر"/></label><div class="au-hint">اسم المستخدم ٤ لـ ١٦ حرف أو رقم (من غير مسافات) • كلمة السر ٨ على الأقل فيها حروف وأرقام</div>' : "") +
       '<div class="au-err" id="auErr">' + esc(msg || "") + '</div><button class="btn" id="auGo">' + (reg ? "🚀 إنشاء الحساب" : "▶️ دخول") + '</button>' +
       '<button class="au-skip" id="auSkip">تخطي، هلعب لوحدي (من غير أونلاين)</button><div class="au-hint" style="text-align:center;margin:10px 0 18px">بالتسجيل إنت موافق على <a href="#" id="auTerms" style="color:#ffd166">الشروط والخصوصية</a></div></div></div>';
     el.querySelectorAll(".au-tabs button").forEach((b) => { b.onclick = () => { authMode = b.dataset.m; showAuth(); }; });
@@ -1704,8 +1715,9 @@
     const nm0 = $("#auN"); if (P.name) nm0.value = P.name;
     const go = async () => {
       const n = $("#auN").value.trim(), pw = $("#auP").value, E = (t) => { $("#auErr").textContent = t; sndBad(); };
-      if (n.length < 3) return E("اسم المستخدم ٣ حروف على الأقل");
-      if (pw.length < 6) return E("كلمة السر ٦ حروف أو أكتر");
+      if (!n) return E("اكتب اسم المستخدم"); if (!pw) return E("اكتب كلمة السر");
+      if (reg && (n.length < 4 || n.length > 16 || !/^[\p{L}\p{N}]+$/u.test(n))) return E("اسم المستخدم من ٤ لـ ١٦ حرف أو رقم، من غير مسافات ولا رموز");
+      if (reg && (pw.length < 8 || !/\p{L}/u.test(pw) || !/[0-9\u0660-\u0669]/.test(pw))) return E("كلمة السر لازم ٨ على الأقل وفيها حروف وأرقام");
       if (reg && pw !== $("#auC").value) return E("كلمة السر وتأكيدها مش زي بعض");
       $("#auGo").disabled = true; $("#auGo").textContent = "⏳ ثواني...";
       try {
@@ -1715,7 +1727,9 @@
     };
     $("#auTerms").onclick = (e) => { e.preventDefault(); showTerms(); }; $("#auGo").onclick = go; el.querySelectorAll("input").forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }));
   }
-  if (isWeb() && P.srv && !P.acct) setTimeout(() => showAuth(), FAST ? 0 : 1500);
+  window.__logout = () => { P.acct = null; save(); clearInterval(pingIv); leaveOnl(false); try { drawProf(); } catch (e) {} toast("اتسجّل خروجك"); };
+  window.__login = () => showAuth();
+  if (P.srv && !P.acct) setTimeout(() => showAuth(), FAST ? 0 : 1500);
   else if (P.acct) fetch(srvHttp() + "/api/announce").then((r) => r.json()).then((r) => { showAnn(r.announce); checkSrv(r); }).catch(() => {});
   /* ---- مقدمة سينمائية ---- */
   if (!FAST) {
