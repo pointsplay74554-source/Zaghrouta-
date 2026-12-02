@@ -7,7 +7,8 @@
 <title>زغروطة</title>
 </head>
 <body>
-<style>@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+<style>
+  .au-err{white-space:pre-line}@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
 
   :root{
     --bg:#0b0614; --ink:#ffffff; --muted:#a99fc4;
@@ -278,7 +279,7 @@
   .au-hint{font-size:12px;color:var(--muted);text-align:center}
   .au-err{min-height:18px;color:#ff8aa5;font-weight:800;font-size:13px;text-align:center}
   .au-skip{background:transparent;border:0;color:var(--muted);font-family:inherit;font-weight:700;font-size:13px;padding:6px;cursor:pointer;text-decoration:underline}
-  #annBox,#sysBox{position:fixed;inset:0;z-index:180;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:20px}
+  #annBox,#sysBox,#newsBox{position:fixed;inset:0;z-index:180;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:20px}
   .ann{background:#1a0d33;border:1px solid var(--line);border-radius:24px;padding:22px;text-align:center;display:flex;flex-direction:column;gap:12px;max-width:420px;width:100%}
   .annt{font-size:16px;font-weight:700;line-height:1.7;white-space:pre-wrap}
 
@@ -1284,9 +1285,9 @@
       '<div class="card"><div class="label">🎵 صوت الموسيقى</div><input type="range" class="vol" id="vMus" min="0" max="100" value="' + Math.round((P.mvol == null ? 0.55 : P.mvol) * 100) + '"><div class="label" style="margin-top:10px">🔊 صوت المؤثرات</div><input type="range" class="vol" id="vSfx" min="0" max="100" value="' + Math.round((P.svol == null ? 0.85 : P.svol) * 100) + '"></div>' +
       '<div class="card">' + sw("tgMusic", "🎵 موسيقى خلفية", P.music) + sw("tgSfx", "🔊 المؤثرات الصوتية", P.sfx) + sw("tgKids", "👶 وضع الأطفال (أسئلة مناسبة وأسهل)", P.kids) + "</div>" +
       '<div class="card"><div class="label">الصعوبة الافتراضية للجرس</div><div class="chips">' + [[0, "🎲 مختلط"], [1, "😊 سهل"], [2, "😎 متوسط"], [3, "🔥 صعب"]].map((d) => '<button class="chip' + (P.diff === d[0] ? " on" : "") + '" data-df="' + d[0] + '">' + d[1] + "</button>").join("") + "</div></div>" +
-      '<div class="card" style="text-align:center">' + (P.acct ? '<div class="status">مسجّل دخول باسم</div><div class="big-t">' + esc(P.acct.name) + '</div><button class="btn ghost" id="outBtn">🚪 تسجيل خروج</button>' : '<div class="status">مش مسجّل دخول</div><button class="btn" id="inBtn">🔑 تسجيل دخول</button>') + '</div>' +
+      '<div class="card" style="text-align:center">' + (P.acct ? '<div class="status">مسجّل دخول باسم</div><div class="big-t">' + esc(P.acct.name) + '</div><button class="btn ghost" id="outBtn">🚪 تسجيل خروج</button><button class="btn ghost" id="pwBtn">🔑 غيّر كلمة السر</button><button class="btn ghost" id="allBtn">🛡️ اخرج من كل الأجهزة التانية</button><button class="btn ghost" id="recBtn">🆘 كود استرجاع الحساب</button>' : '<div class="status">مش مسجّل دخول</div><button class="btn" id="inBtn">🔑 تسجيل دخول</button>') + '</div>' +
       '<button class="btn ghost" id="resetBtn">🗑️ امسح كل تقدمي</button>';
-    if ($("#outBtn")) $("#outBtn").onclick = () => { window.__logout(); window.__login(); }; if ($("#inBtn")) $("#inBtn").onclick = () => window.__login();
+    if ($("#recBtn")) $("#recBtn").onclick = () => window.__newRecovery(); if ($("#pwBtn")) $("#pwBtn").onclick = () => window.__chgPw(); if ($("#allBtn")) $("#allBtn").onclick = () => window.__logoutAll(); if ($("#outBtn")) $("#outBtn").onclick = () => { window.__logout(); window.__login(); }; if ($("#inBtn")) $("#inBtn").onclick = () => window.__login();
     document.querySelectorAll("#setBody [data-th]").forEach((b) => { b.onclick = () => { P.theme = b.dataset.th; save(); applyTheme(); drawSettings(); sndPop(); }; });
     document.querySelectorAll("#setBody [data-df]").forEach((b) => { b.onclick = () => { P.diff = +b.dataset.df; save(); drawSettings(); sndPop(); }; });
     $("#vMus").oninput = (e) => { audio(); P.mvol = e.target.value / 100; setVol(); }; $("#vMus").onchange = () => save();
@@ -1534,7 +1535,7 @@
   const normUrl = (u) => { u = (u || "").trim().replace(/\s+/g, ""); if (!u) return ""; if (!/^https?:\/\//i.test(u)) u = "https://" + u; return u.replace(/\/+$/, ""); };
   function startPing() {
     clearInterval(pingIv); if (!P.srv || !P.acct) return;
-    const f = () => !P.acct ? clearInterval(pingIv) : api("/api/ping", { token: P.acct.token, room: onlCode }).then((r) => { P.friendsCache = r; showAnn(r.announce); checkSrv(r); }).catch((e) => { if (/دخول|اتحظر/.test(e.message)) { P.acct = null; save(); clearInterval(pingIv); showAuth(e.message); } });
+    const f = () => !P.acct ? clearInterval(pingIv) : api("/api/ping", { token: P.acct.token, room: onlCode }).then((r) => { P.friendsCache = r; showAnn(r.announce); checkSrv(r); if (r.news) showNews(r.news); }).catch((e) => { if (/دخول|اتحظر|محظور/.test(e.message)) { P.acct = null; save(); clearInterval(pingIv); showAuth(e.message); } });
     f(); pingIv = setInterval(f, 20000);
   }
   /* ---- اتصال الغرفة ---- */
@@ -1551,7 +1552,7 @@
         else if (x.e === "notice") toast(x.d.text);
         else if (x.e === "joined") { chatLog = x.d.chat || []; drawChat(); }
         else if (x.e === "chat") { if (mutedL().includes(String(x.d.name).toLowerCase())) return; chatLog.push(x.d); if (!$("#chatBox").classList.contains("on")) { unread++; } drawChat(); }
-        else if (x.e === "kicked") { toast(x.d.reason || "اتفصلت"); me.closed = true; leaveOnl(false); show("s-home"); if (x.d.auth) { P.acct = null; save(); showAuth(); } }
+        else if (x.e === "kicked") { toast(x.d.reason || "اتفصلت"); me.closed = true; leaveOnl(false); show("s-home"); if (x.d.auth) { P.acct = null; save(); showAuth(x.d.reason); } }
       };
       ws.onclose = () => { if (me.closed || onl !== me) return; if (retry < 40) { retry++; if (retry === 1 || retry % 8 === 0) toast("📡 الاتصال اتقطع... بحاول أرجّعك"); setTimeout(() => { if (onl === me && !me.closed) open(); }, Math.min(1000 + retry * 700, 4000)); } else { toast("الاتصال انقطع"); leaveOnl(false); show("s-home"); } };
       ws.onerror = () => {};
@@ -1637,7 +1638,7 @@
     if ($("#oSave")) $("#oSave").onclick = async () => { P.srv = normUrl($("#oSrv").value); save(); if (!P.srv) return onlineHub(); try { const r = await fetch(srvHttp() + "/health").then((x) => x.json()); if (!r.ok) throw 0; toast("✅ السيرفر شغال"); } catch (e) { toast("⚠️ مش قادر أوصل للسيرفر"); } onlineHub(); };
     if (!logged) return;
     $("#oOut").onclick = () => { P.acct = null; save(); clearInterval(pingIv); leaveOnl(false); showAuth(); };
-    $("#oPw").onclick = () => { const o = prompt("كلمة السر الحالية"); if (o == null) return; const n = prompt("كلمة السر الجديدة (٦ حروف أو أكتر)"); if (n == null) return; api("/api/password", { token: P.acct.token, pw: o, npw: n }).then(() => toast("✅ اتغيّرت")).catch(err); };
+    $("#oPw").onclick = () => window.__chgPw();
     $("#oPub").onclick = () => { pub = !pub; $("#oPub").classList.toggle("on", pub); };
     $("#oNew").onclick = async () => { try { const r = await api("/api/newcode", {}); connect(r.code, pub); } catch (e) { err(e); } };
     $("#oJoin").onclick = () => { const c = $("#oCode").value.trim().toUpperCase(); if (c.length < 3) return toast("اكتب الكود"); connect(c, false); };
@@ -1694,6 +1695,15 @@
     d.innerHTML = '<div class="ann"><div style="font-size:40px">📢</div><div class="big-t">إعلان</div><div class="annt">' + esc(an.text) + '</div><button class="btn" id="annOk">تمام 👍</button></div>';
     document.body.appendChild(d); $("#annOk").onclick = () => { LS.setItem("zg_ann", String(an.id)); d.remove(); };
   }
+  function showNews(n, tried) {
+    if (!n || !n.id || $("#newsBox") || String(LS.getItem("zg_news")) === String(n.id)) return;
+    if ($("#annBox") || $("#sysBox") || ($("#auth") && $("#auth").style.display !== "none")) { if (!tried) setTimeout(() => showNews(n, 1), 30000); return; }
+    const d = document.createElement("div"); d.id = "newsBox";
+    d.innerHTML = '<div class="ann"><div style="font-size:40px">🆕</div><div class="big-t">' + esc(n.title || "إيه الجديد؟") + (n.ver ? ' <span style="font-size:13px;opacity:.7">v' + esc(n.ver) + "</span>" : "") + '</div><div class="annt" style="text-align:start">' + (n.lines || []).map((l) => "• " + esc(l)).join("\n") + '</div><button class="btn" id="newsOk">تمام 👍</button></div>';
+    document.body.appendChild(d);
+    $("#newsOk").onclick = () => { LS.setItem("zg_news", String(n.id)); if (P.acct) api("/api/news/seen", { token: P.acct.token, id: n.id }).catch(() => {}); d.remove(); };
+  }
+  function pullNews() { api("/api/news", { token: P.acct ? P.acct.token : "" }).then((r) => { if (r.news) showNews(r.news); }).catch(() => {}); }
   let verBase = null;
   function checkSrv(r) {
     if (!r) return; const old = $("#sysBox");
@@ -1712,7 +1722,7 @@
       '<label class="au-f"><span>🔒</span><input id="auP" type="password" maxlength="64" autocomplete="' + (reg ? "new-password" : "current-password") + '" placeholder="كلمة السر"/><button type="button" class="au-eye" id="auE">👁️</button></label>' +
       (reg ? '<label class="au-f"><span>🔒</span><input id="auC" type="password" maxlength="64" autocomplete="new-password" placeholder="تأكيد كلمة السر"/></label><div class="au-hint">اسم المستخدم ٤ لـ ١٦ حرف أو رقم (من غير مسافات) • كلمة السر ٨ على الأقل فيها حروف وأرقام</div>' : "") +
       '<div class="au-err" id="auErr">' + esc(msg || "") + '</div><button class="btn" id="auGo">' + (reg ? "🚀 إنشاء الحساب" : "▶️ دخول") + '</button>' +
-      '<button class="au-skip" id="auSkip">تخطي، هلعب لوحدي (من غير أونلاين)</button><div class="au-hint" style="text-align:center;margin:10px 0 18px">بالتسجيل إنت موافق على <a href="#" id="auTerms" style="color:#ffd166">الشروط والخصوصية</a></div></div></div>';
+      (reg ? "" : '<button type="button" class="au-skip" id="auFg">🆘 نسيت كلمة السر؟ (عندي كود استرجاع)</button>') + '<button class="au-skip" id="auSkip">تخطي، هلعب لوحدي (من غير أونلاين)</button><div class="au-hint" style="text-align:center;margin:10px 0 18px">بالتسجيل إنت موافق على <a href="#" id="auTerms" style="color:#ffd166">الشروط والخصوصية</a></div></div></div>';
     el.querySelectorAll(".au-tabs button").forEach((b) => { b.onclick = () => { authMode = b.dataset.m; showAuth(); }; });
     $("#auE").onclick = () => { const t = $("#auP").type === "password" ? "text" : "password"; $("#auP").type = t; if ($("#auC")) $("#auC").type = t; };
     $("#auSkip").onclick = () => { el.style.display = "none"; };
@@ -1726,15 +1736,40 @@
       $("#auGo").disabled = true; $("#auGo").textContent = "⏳ ثواني...";
       try {
         const r = await api(reg ? "/api/register" : "/api/login", { name: n, pw, avatar: P.avatar });
-        P.acct = { token: r.token, name: r.name, avatar: r.avatar || P.avatar }; P.name = r.name; $("#nameIn").value = r.name; save(); drawProf(); startPing(); el.style.display = "none"; tryPending(); sndLevel(); toast("✅ أهلاً يا " + r.name); showAnn(r.announce);
+        P.acct = { token: r.token, name: r.name, avatar: r.avatar || P.avatar }; P.name = r.name; $("#nameIn").value = r.name; save(); drawProf(); startPing(); el.style.display = "none"; tryPending(); sndLevel(); toast("✅ أهلاً يا " + r.name); showAnn(r.announce); if (r.recovery) window.__showRecovery(r.recovery); else pullNews();
       } catch (e) { $("#auGo").disabled = false; $("#auGo").textContent = reg ? "🚀 إنشاء الحساب" : "▶️ دخول"; E(e.message || "حصلت مشكلة"); }
     };
-    $("#auTerms").onclick = (e) => { e.preventDefault(); showTerms(); }; $("#auGo").onclick = go; el.querySelectorAll("input").forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }));
+    if ($("#auFg")) $("#auFg").onclick = () => window.__recover(); $("#auTerms").onclick = (e) => { e.preventDefault(); showTerms(); }; $("#auGo").onclick = go; el.querySelectorAll("input").forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }));
   }
-  window.__logout = () => { P.acct = null; save(); clearInterval(pingIv); leaveOnl(false); try { drawProf(); } catch (e) {} toast("اتسجّل خروجك"); };
+  window.__logout = () => { try { if (P.acct) api("/api/logout", { token: P.acct.token }).catch(() => {}); } catch (e) {} P.acct = null; save(); clearInterval(pingIv); leaveOnl(false); try { drawProf(); } catch (e) {} toast("اتسجّل خروجك"); };
   window.__login = () => showAuth();
-  if (P.srv && !P.acct) setTimeout(() => showAuth(), FAST ? 0 : 1500);
-  else if (P.acct) fetch(srvHttp() + "/api/announce").then((r) => r.json()).then((r) => { showAnn(r.announce); checkSrv(r); }).catch(() => {});
+  const copyT = (t) => { try { const ta = document.createElement("textarea"); ta.value = t; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); if (ok) return Promise.resolve(true); } catch (e) {} return navigator.clipboard ? navigator.clipboard.writeText(t).then(() => true, () => false) : Promise.resolve(false); };
+  window.__showRecovery = (code) => {
+    const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.9);display:flex;align-items:center;justify-content:center;padding:16px";
+    d.innerHTML = '<div class="card" style="max-width:380px;width:100%;text-align:center"><div style="font-size:40px">🆘</div><div class="big-t">كود الاسترجاع بتاعك</div><div class="status">لو نسيت كلمة السر ده الوسيلة الوحيدة اللي بتثبت إنك صاحب الحساب. اكتبه أو صوّره دلوقتي. مش هيظهر تاني، ومتبعتوش لحد.</div><div class="big-t" style="direction:ltr;letter-spacing:2px;user-select:all;margin:12px 0">' + esc(code) + '</div><div class="row"><button class="btn ghost" id="rcCp">📋 انسخ</button><button class="btn" id="rcOk">حفظته ✅</button></div></div>';
+    document.body.appendChild(d); $("#rcCp").onclick = () => copyT(code).then((ok) => toast(ok ? "اتنسخ ✅" : "انسخه بإيدك")); $("#rcOk").onclick = () => d.remove();
+  };
+  window.__newRecovery = () => {
+    if (!P.acct) return; const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;padding:16px";
+    d.innerHTML = '<div class="card" style="max-width:380px;width:100%"><div class="big-t">🆘 كود استرجاع جديد</div><div class="status">الكود القديم (لو في) هيتلغي. اكتب كلمة السر عشان نأكد إنك صاحب الحساب.</div><input id="nrp" type="password" placeholder="كلمة السر الحالية" autocomplete="current-password" style="width:100%;margin:6px 0"><div class="status" id="nre" style="color:#ff8aa5"></div><div class="row"><button class="btn" id="nrg">اعمل كود</button><button class="btn ghost" id="nrx">إلغاء</button></div></div>';
+    document.body.appendChild(d); $("#nrx").onclick = () => d.remove();
+    $("#nrg").onclick = () => { api("/api/recovery/new", { token: P.acct.token, pw: $("#nrp").value }).then((r) => { d.remove(); window.__showRecovery(r.recovery); }).catch((e) => { $("#nre").textContent = e.message || "حصلت مشكلة"; }); };
+  };
+  window.__recover = () => {
+    const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:16px";
+    d.innerHTML = '<div class="card" style="max-width:380px;width:100%"><div class="big-t">🆘 استرجاع الحساب</div><div class="status">اكتب اسمك وكود الاسترجاع اللي خدته وقت التسجيل وكلمة سر جديدة.</div><input id="rcn" placeholder="اسم المستخدم" autocomplete="username" style="width:100%;margin:5px 0"><input id="rcc" placeholder="كود الاسترجاع XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" style="width:100%;margin:5px 0;direction:ltr"><input id="rcp" type="password" placeholder="كلمة السر الجديدة (٨ على الأقل، حروف وأرقام)" autocomplete="new-password" style="width:100%;margin:5px 0"><div class="status" id="rce" style="color:#ff8aa5"></div><div class="status">ماعندكش الكود؟ كلم الأدمن وهيتأكد إنك صاحب الحساب.</div><div class="row"><button class="btn" id="rcg">استرجع</button><button class="btn ghost" id="rcx">إلغاء</button></div></div>';
+    document.body.appendChild(d); $("#rcx").onclick = () => d.remove();
+    $("#rcg").onclick = () => { $("#rce").textContent = ""; api("/api/recover", { name: $("#rcn").value.trim(), code: $("#rcc").value, npw: $("#rcp").value }).then((r) => { d.remove(); if (r.banned) { showAuth(r.error); if (r.recovery) window.__showRecovery(r.recovery); return; } P.acct = { token: r.token, name: r.name, avatar: r.avatar || P.avatar }; P.name = r.name; try { $("#nameIn").value = r.name; } catch (e) {} save(); drawProf(); startPing(); const el = $("#auth"); if (el) el.style.display = "none"; toast("✅ رجع حسابك"); if (r.recovery) window.__showRecovery(r.recovery); }).catch((e) => { $("#rce").textContent = e.message || "حصلت مشكلة"; }); };
+  };
+  window.__chgPw = () => {
+    if (!P.acct) return; const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;padding:16px";
+    d.innerHTML = '<div class="card" style="max-width:380px;width:100%"><div class="big-t">🔑 تغيير كلمة السر</div><input id="cpo" type="password" placeholder="كلمة السر الحالية" autocomplete="current-password" style="width:100%;margin:6px 0"><input id="cpn" type="password" placeholder="الجديدة (٨ على الأقل، حروف وأرقام)" autocomplete="new-password" style="width:100%;margin:6px 0"><div class="status" id="cpe" style="color:#ff8aa5"></div><div class="row"><button class="btn" id="cpg">تغيير</button><button class="btn ghost" id="cpx">إلغاء</button></div></div>';
+    document.body.appendChild(d); $("#cpx").onclick = () => d.remove();
+    $("#cpg").onclick = () => { $("#cpe").textContent = ""; api("/api/password", { token: P.acct.token, pw: $("#cpo").value, npw: $("#cpn").value }).then((r) => { if (r.token) { P.acct.token = r.token; save(); } d.remove(); toast("✅ اتغيّرت وخرجنا باقي الأجهزة"); }).catch((e) => { $("#cpe").textContent = e.message || "حصلت مشكلة"; }); };
+  };
+  window.__logoutAll = () => { if (!P.acct) return; api("/api/logoutall", { token: P.acct.token }).then((r) => { if (r.token) { P.acct.token = r.token; save(); } toast("✅ خرجنا كل الأجهزة التانية"); }).catch((e) => toast(e.message || "حصلت مشكلة")); };
+  if (P.srv && !P.acct) { setTimeout(() => showAuth(), FAST ? 0 : 1500); pullNews(); }
+  else if (P.acct) { fetch(srvHttp() + "/api/announce").then((r) => r.json()).then((r) => { showAnn(r.announce); checkSrv(r); }).catch(() => {}); pullNews(); }
   /* ---- مقدمة سينمائية ---- */
   if (!FAST) {
     const it = document.createElement("div"); it.id = "intro";
