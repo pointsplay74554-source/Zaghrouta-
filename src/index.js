@@ -14,7 +14,8 @@ const clean = (s, n) => String(s == null ? "" : s).replace(/[<>]/g, "").trim().s
 const norm = (t) => String(t || "").toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/(.)\1{2,}/g, "$1$1");
 const BAD_SUB = ["شرموط", "متناك", "منيك", "كسمك", "كسام", "كسختك", "ابن المتناك", "ولاد الكلب", "ابن الكلب", "قحب", "لبوه", "ابن الوسخ", "ابن العرص", "يلعن", "fuck", "shit", "bitch", "pussy", "dick"];
 const BAD_TOK = new Set(["زب", "زبي", "كس", "كسي", "احا", "خول", "عرص", "طيز", "ايري", "معرص", "خولات", "نيك", "انيك", "عاهره"]);
-const dirty = (t) => { const n = norm(t); const flat = n.replace(/[^\u0600-\u06FFa-z ]/g, ""); if (BAD_SUB.some((w) => flat.includes(w) || flat.replace(/ /g, "").includes(w.replace(/ /g, "")))) return true; return flat.split(/\s+/).some((x) => BAD_TOK.has(x)); };
+let EXTRA = [];
+const dirty = (t) => { const n = norm(t); if (EXTRA.length) { const fl = n.replace(/[^\u0600-\u06FFa-z0-9 ]/g, ""); if (EXTRA.some((w) => fl.includes(w) || fl.replace(/ /g, "").includes(w.replace(/ /g, "")))) return true; } const flat = n.replace(/[^\u0600-\u06FFa-z ]/g, ""); if (BAD_SUB.some((w) => flat.includes(w) || flat.replace(/ /g, "").includes(w.replace(/ /g, "")))) return true; return flat.split(/\s+/).some((x) => BAD_TOK.has(x)); };
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -47,12 +48,23 @@ export class Directory extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, by TEXT, target TEXT, why TEXT, room TEXT)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS dau(day TEXT, name TEXT, PRIMARY KEY(day,name))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, games INTEGER DEFAULT 0, regs INTEGER DEFAULT 0)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS hist(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, name TEXT, kind TEXT, msg TEXT)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS snaps(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, n INTEGER, data TEXT)");
+    this.loadWords();
+    ctx.blockConcurrencyWhile(async () => { try { if (!(await ctx.storage.getAlarm())) await ctx.storage.setAlarm(Date.now() + 6 * 3600e3); } catch (e) {} });
     this.rooms = new Map(); this.fails = new Map();
   }
   async hashV0(pin, salt) { return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + pin))); }
   async hashV1(pw, salt) { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]); return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 100000 }, k, 256)); }
   async verify(r, pw) { return teq(r.v === 1 ? await this.hashV1(pw, r.salt) : await this.hashV0(pw, r.salt), r.hash); }
   expire(r) { if (r && r.banned && r.banuntil && r.banuntil < Date.now()) { this.sql.exec("UPDATE acc SET banned=0, banuntil=0 WHERE name=?", r.name); r.banned = 0; } return r; }
+  loadWords() { try { EXTRA = (this.kvGet("badwords") || "").split("\n").map((w) => norm(w).replace(/[^\u0600-\u06FFa-z0-9 ]/g, "").trim()).filter((w) => w.length >= 2); } catch (e) { EXTRA = []; } }
+  hl(name, kind, msg) { this.sql.exec("INSERT INTO hist(ts,name,kind,msg) VALUES(?,?,?,?)", Date.now(), name, kind, String(msg || "").slice(0, 200)); this.sql.exec("DELETE FROM hist WHERE id < (SELECT max(id) FROM hist) - 3000"); }
+  snapData() { return JSON.stringify({ ok: true, v: 1, at: Date.now(), acc: this.sql.exec("SELECT * FROM acc").toArray(), fr: this.sql.exec("SELECT * FROM fr").toArray(), cq: this.sql.exec("SELECT * FROM cq").toArray(), kv: this.sql.exec("SELECT * FROM kv").toArray(), reports: this.sql.exec("SELECT * FROM reports").toArray() }); }
+  takeSnap() { const d = this.snapData(); if (d.length > 1800000) return false; const n = this.sql.exec("SELECT count(*) n FROM acc").toArray()[0].n; this.sql.exec("INSERT INTO snaps(ts,n,data) VALUES(?,?,?)", Date.now(), n, d); this.sql.exec("DELETE FROM snaps WHERE id NOT IN (SELECT id FROM snaps ORDER BY id DESC LIMIT 7)"); return true; }
+  async alarm() { try { const l = this.sql.exec("SELECT max(ts) t FROM snaps").toArray()[0].t || 0; if (Date.now() - l > 20 * 3600e3) this.takeSnap(); } catch (e) {} try { await this.ctx.storage.setAlarm(Date.now() + 6 * 3600e3); } catch (e) {} }
+  banMsg(r) { let m = "🚫 حسابك محظور"; if (r.banuntil) { const left = r.banuntil - Date.now(); const sec = Math.max(1, Math.ceil(left / 1000)); const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), mi = Math.floor(sec % 3600 / 60), se = sec % 60; const parts = []; if (d) parts.push(d + " يوم"); if (h) parts.push(h + " ساعة"); if (mi) parts.push(mi + " دقيقة"); if (!d && !h && se) parts.push(se + " ثانية"); m += " (باقي " + parts.join(" و ") + ")"; } else m += " نهائيًا"; if (r.banwhy) m += "\nالسبب: " + r.banwhy; return m; }
+  parseDur(b) { if (b.dur != null && String(b.dur).trim() !== "") { const t = String(b.dur).trim().toLowerCase(); if (t === "perm" || t === "0") return 0; const m = /^(\d+(?:\.\d+)?)\s*(s|m|h|d|w|y)$/.exec(t); if (!m) return -1; const u = { s: 1e3, m: 6e4, h: 36e5, d: 864e5, w: 6048e5, y: 31536e6 }[m[2]]; return Math.max(1000, Math.min(100 * 31536e6, Math.round(+m[1] * u))); } const h = +b.hours || 0; return h > 0 ? Math.min(8760 * 100, h) * 3600e3 : 0; }
   me(token) { if (!token) return null; const r = this.sql.exec("SELECT * FROM acc WHERE token=?", String(token)).toArray(); return this.expire(r[0]) || null; }
   wkey() { return Math.floor((Math.floor((Date.now() + 2 * 3600e3) / 86400e3) - 2) / 7); }
   day() { return new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); }
@@ -62,7 +74,7 @@ export class Directory extends DurableObject {
   newCode() { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ"; let c; do { c = Array.from({ length: 4 }, () => A[rint(A.length)]).join(""); } while (this.rooms.has(c)); return c; }
   kvGet(k) { const r = this.sql.exec("SELECT v FROM kv WHERE k=?", k).toArray()[0]; return r ? r.v : null; }
   kvSet(k, v) { this.sql.exec("INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)", k, v); }
-  announce(u) { try { const a = JSON.parse(this.kvGet("announce") || "null"); if (!a) return null; const n = Date.now(); if (a.at && n < a.at) return null; if (a.until && n > a.until) return null; if (a.to && a.to.length && !(u && a.to.includes(u.name.toLowerCase()))) return null; return { id: a.id, text: a.text }; } catch (e) { return null; } }
+  announce(u) { try { if (u) { const w = this.sql.exec("SELECT id,msg FROM hist WHERE name=? AND kind='warn' AND ts>? ORDER BY id DESC LIMIT 1", u.name, Date.now() - 7 * 86400e3).toArray()[0]; if (w) return { id: "w" + w.id, text: "⚠️ تحذير من الأدمن:\n" + w.msg }; } } catch (e) {} try { const a = JSON.parse(this.kvGet("announce") || "null"); if (!a) return null; const n = Date.now(); if (a.at && n < a.at) return null; if (a.until && n > a.until) return null; if (a.to && a.to.length && !(u && a.to.includes(u.name.toLowerCase()))) return null; return { id: a.id, text: a.text }; } catch (e) { return null; } }
   locked(key) { const f = this.fails.get(key); return f && f.n >= 5 && Date.now() - f.t < 600000; }
   fail(key) { const f = this.fails.get(key) || { n: 0, t: 0 }; if (Date.now() - f.t > 600000) f.n = 0; f.n++; f.t = Date.now(); this.fails.set(key, f); }
   adminOk(req) { const t = req.headers.get("x-admin"); if (!t) return false; const r = this.sql.exec("SELECT exp FROM adm WHERE tok=?", t).toArray()[0]; return !!r && r.exp > Date.now(); }
@@ -80,7 +92,9 @@ export class Directory extends DurableObject {
       if (pw.length < 8 || pw.length > 64 || !/\p{L}/u.test(pw) || !/[0-9\u0660-\u0669]/.test(pw)) return json({ error: "كلمة السر لازم ٨ على الأقل وفيها حروف وأرقام" }, 400);
       if (pw.toLowerCase() === name.toLowerCase()) return json({ error: "كلمة السر مينفعش تبقى زي الاسم" }, 400);
       if (this.locked("reg")) return json({ error: "محاولات كتير، جرّب بعد شوية" }, 429);
-      if (this.sql.exec("SELECT 1 FROM acc WHERE lower(name)=lower(?)", name).toArray().length) return json({ error: "الاسم ده واخده حد" }, 409);
+      const ex = this.sql.exec("SELECT * FROM acc WHERE lower(name)=lower(?)", name).toArray()[0];
+      if (ex && this.expire(ex).banned) return json({ error: this.banMsg(ex), banned: true }, 403);
+      if (ex) return json({ error: "الاسم ده واخده حد" }, 409);
       const salt = crypto.randomUUID(), token = crypto.randomUUID() + crypto.randomUUID();
       this.sql.exec("INSERT INTO acc(name,salt,hash,token,avatar,seen,v,created) VALUES(?,?,?,?,?,?,1,?)", name, salt, await this.hashV1(pw, salt), token, clean(b.avatar, 8) || "😎", now, now); this.bump("regs");
       return json({ ok: true, token, name, announce: this.announce() });
@@ -92,8 +106,9 @@ export class Directory extends DurableObject {
       let r = this.sql.exec("SELECT * FROM acc WHERE lower(name)=lower(?)", name).toArray()[0];
       if (!r && name.length > 14) r = this.sql.exec("SELECT * FROM acc WHERE lower(name)=lower(?)", name.slice(0, 14)).toArray()[0];
       const pw = String(b.pw == null ? b.pin || "" : b.pw);
+      if (r && this.expire(r).banned) return json({ error: this.banMsg(r), banned: true }, 403);
       if (!r || !(await this.verify(r, pw))) { this.fail(key); return json({ error: "الاسم أو كلمة السر غلط" }, 401); }
-      this.expire(r); if (r.banned) return json({ error: "الحساب ده اتحظر" + (r.banwhy ? ": " + r.banwhy : "") + (r.banuntil ? " لحد " + new Date(r.banuntil + 2 * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "") }, 403);
+      this.expire(r);
       if (r.v !== 1 && pw.length >= 4) { const salt = crypto.randomUUID(); this.sql.exec("UPDATE acc SET salt=?, hash=?, v=1 WHERE name=?", salt, await this.hashV1(pw, salt), r.name); }
       this.fails.delete(key);
       return json({ ok: true, token: r.token, name: r.name, avatar: r.avatar, xp: r.xp, wins: r.wins, announce: this.announce(r) });
@@ -125,7 +140,7 @@ export class Directory extends DurableObject {
     }
     if (p === "/api/internal/check") {
       if (!internal) return json({ error: "no" }, 403);
-      const u = this.me(b.token); if (!u) return json({ ok: false, reason: "سجّل دخول الأول" }); if (u.banned) return json({ ok: false, reason: "الحساب ده اتحظر" });
+      const u = this.me(b.token); if (!u) return json({ ok: false, reason: "سجّل دخول الأول" }); if (u.banned) return json({ ok: false, reason: "🚫 حسابك محظور" });
       if (this.maint()) return json({ ok: false, reason: this.maint().text }); return json({ ok: true, name: u.name, avatar: u.avatar, xp: u.xp, muted: !!u.muted });
     }
     if (p === "/api/internal/cq") { if (!internal) return json({ error: "no" }, 403); return json({ ok: true, hidden: JSON.parse(this.kvGet("hidecats") || "[]"), rows: this.sql.exec("SELECT c,q,a,w1,w2,w3,d,k FROM cq").toArray().map((r) => ({ c: r.c, q: r.q, a: r.a, w: [r.w1, r.w2, r.w3], d: r.d, k: r.k })) }); }
@@ -134,7 +149,7 @@ export class Directory extends DurableObject {
       this.bump("games"); const gx = Math.max(0, Math.min(2000, b.xp | 0)), wk = this.wkey(); if (u.wk !== wk) this.sql.exec("UPDATE acc SET wk=?, wxp=0 WHERE token=?", wk, u.token); this.sql.exec("UPDATE acc SET xp=xp+?, wxp=wxp+?, wins=wins+?, games=games+1 WHERE token=?", gx, gx, b.win ? 1 : 0, u.token); return json({ ok: true });
     }
     if (p === "/api/ping") {
-      const u = this.me(b.token); if (!u || u.banned) return json({ error: u && u.banned ? "الحساب ده اتحظر" : "سجّل دخول الأول" }, 401);
+      const u = this.me(b.token); if (!u || u.banned) return json({ error: u && u.banned ? "🚫 حسابك محظور" : "سجّل دخول الأول" }, 401);
       this.sql.exec("UPDATE acc SET seen=?, room=? WHERE token=?", now, clean(b.room, 8), u.token); this.sql.exec("INSERT OR IGNORE INTO dau(day,name) VALUES(?,?)", this.day(), u.name);
       const fr = this.sql.exec("SELECT acc.name,acc.avatar,acc.xp,acc.seen,acc.room FROM fr JOIN acc ON acc.name=fr.b WHERE fr.a=? AND acc.banned=0", u.name).toArray().map((f) => ({ name: f.name, avatar: f.avatar, xp: f.xp, online: now - f.seen < 40000, room: now - f.seen < 40000 ? f.room : "" }));
       const incoming = this.sql.exec("SELECT a FROM fr WHERE b=? AND a NOT IN (SELECT b FROM fr WHERE a=?)", u.name, u.name).toArray().map((x) => x.a);
@@ -174,12 +189,22 @@ export class Directory extends DurableObject {
       }
       if (a === "players") { const q = "%" + clean(b.q, 14) + "%"; return json({ ok: true, rows: this.sql.exec("SELECT name,avatar,xp,wins,games,seen,banned,banuntil,muted,created FROM acc WHERE name LIKE ? ORDER BY seen DESC LIMIT 100", q).toArray().map((r) => ({ ...r, online: now - r.seen < 40000 })) }); }
       if (a === "ban" || a === "unban") {
-        const n = clean(b.name, 16), hrs = Math.max(0, Math.min(8760, +b.hours || 0)); this.sql.exec("UPDATE acc SET banned=?, banuntil=?, banwhy=? WHERE name=?", a === "ban" ? 1 : 0, a === "ban" && hrs ? now + hrs * 3600e3 : 0, a === "ban" ? clean(b.why, 60) : "", n); this.lg(a, n + (hrs ? " " + hrs + "h" : "") + (b.why ? " - " + clean(b.why, 60) : ""));
-        if (a === "ban") for (const code of this.rooms.keys()) await this.roomCall(code, "kick", { name: n });
+        const n = clean(b.name, 16), ms = a === "ban" ? this.parseDur(b) : 0; if (ms < 0) return json({ error: "المدة غلط. اكتب رقم ثم s أو m أو h أو d أو y (مثال 30m)" }, 400); this.sql.exec("UPDATE acc SET banned=?, banuntil=?, banwhy=? WHERE name=?", a === "ban" ? 1 : 0, a === "ban" && ms ? now + ms : 0, a === "ban" ? clean(b.why, 60) : "", n); this.lg(a, n + (ms ? " " + (b.dur || b.hours + "h") : a === "ban" ? " permanent" : "") + (b.why ? " - " + clean(b.why, 60) : ""));
+        this.hl(n, a, (a === "ban" ? (b.dur ? (b.dur === "perm" ? "نهائي" : b.dur) : "") + (b.why ? " - " + clean(b.why, 60) : "") : "فك حظر")); if (a === "ban") for (const code of this.rooms.keys()) await this.roomCall(code, "kick", { name: n });
         return json({ ok: true });
       }
       if (a === "delete") { const n = clean(b.name, 16); this.sql.exec("DELETE FROM acc WHERE name=?", n); this.sql.exec("DELETE FROM fr WHERE a=? OR b=?", n, n); for (const code of this.rooms.keys()) await this.roomCall(code, "kick", { name: n }); return json({ ok: true }); }
       if (a === "resetpw") { const n = clean(b.name, 16), np = String(b.npw || ""); if (np.length < 6) return json({ error: "كلمة السر ٦ حروف على الأقل" }, 400); const salt = crypto.randomUUID(); this.sql.exec("UPDATE acc SET salt=?, hash=?, v=1, token=? WHERE name=?", salt, await this.hashV1(np, salt), crypto.randomUUID() + crypto.randomUUID(), n); return json({ ok: true }); }
+      if (a === "banned") { this.sql.exec("UPDATE acc SET banned=0, banuntil=0 WHERE banned=1 AND banuntil>0 AND banuntil<?", now); return json({ ok: true, rows: this.sql.exec("SELECT name,avatar,banuntil,banwhy FROM acc WHERE banned=1 ORDER BY name LIMIT 200").toArray() }); }
+      if (a === "warn") { const n = clean(b.name, 16), m = clean(b.msg, 150); if (!m) return json({ error: "اكتب نص التحذير" }, 400); if (!this.sql.exec("SELECT 1 FROM acc WHERE name=?", n).toArray().length) return json({ error: "اللاعب مش موجود" }, 404); this.hl(n, "warn", m); this.lg("warn", n + " - " + m); return json({ ok: true }); }
+      if (a === "hist") return json({ ok: true, rows: this.sql.exec("SELECT ts,kind,msg FROM hist WHERE name=? ORDER BY id DESC LIMIT 50", clean(b.name, 16)).toArray() });
+      if (a === "badwords") return json({ ok: true, text: this.kvGet("badwords") || "" });
+      if (a === "setbadwords") { const t = String(b.text || "").split(/[\n,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 300).join("\n"); this.kvSet("badwords", t); this.loadWords(); this.lg("badwords", EXTRA.length + " words"); return json({ ok: true, n: EXTRA.length }); }
+      if (a === "exportcsv") return json({ ok: true, rows: this.sql.exec("SELECT name,avatar,xp,wins,games,banned,banuntil,muted,created,seen FROM acc ORDER BY xp DESC").toArray() });
+      if (a === "snaps") return json({ ok: true, rows: this.sql.exec("SELECT id,ts,n,length(data) size FROM snaps ORDER BY id DESC").toArray() });
+      if (a === "snapnow") { if (!this.takeSnap()) return json({ error: "البيانات كبيرة. نزّل نسخة يدوي" }, 413); this.lg("snapnow", ""); return json({ ok: true }); }
+      if (a === "snapget") { const r = this.sql.exec("SELECT data FROM snaps WHERE id=?", b.id | 0).toArray()[0]; if (!r) return json({ error: "مش موجودة" }, 404); return new Response(r.data, { headers: { "content-type": "application/json; charset=utf-8", ...CORS } }); }
+      if (a === "givexp") { const n = clean(b.name, 16), x = Math.max(-100000, Math.min(100000, b.xp | 0)); this.sql.exec("UPDATE acc SET xp=max(0,xp+?) WHERE name=?", x, n); this.hl(n, "xp", (x > 0 ? "+" : "") + x); this.lg("givexp", n + " " + x); return json({ ok: true }); }
       if (a === "questions") return json({ ok: true, rows: this.sql.exec("SELECT * FROM cq ORDER BY id DESC LIMIT 300").toArray() });
       if (a === "addq") {
         const q = clean(b.q, 200), ans = clean(b.a, 80), w = [clean(b.w1, 80), clean(b.w2, 80), clean(b.w3, 80)];
@@ -217,7 +242,7 @@ export class Directory extends DurableObject {
         const ins = (t, cols, rows) => { for (const r of rows) this.sql.exec("INSERT OR REPLACE INTO " + t + "(" + cols.join(",") + ") VALUES(" + cols.map(() => "?").join(",") + ")", ...cols.map((c) => (r[c] == null ? null : r[c]))); };
         ins("acc", ["name", "salt", "hash", "token", "avatar", "xp", "wins", "games", "seen", "room", "banned", "v", "created", "banuntil", "muted", "banwhy"], d.acc); ins("fr", ["a", "b"], d.fr || []);
         this.sql.exec("DELETE FROM cq"); ins("cq", ["id", "c", "q", "a", "w1", "w2", "w3", "d", "k"], d.cq || []); ins("kv", ["k", "v"], (d.kv || []).filter((x) => x.k !== "announce")); ins("reports", ["id", "ts", "by", "target", "why", "room"], d.reports || []);
-        return json({ ok: true, acc: d.acc.length, cq: (d.cq || []).length });
+        this.loadWords(); return json({ ok: true, acc: d.acc.length, cq: (d.cq || []).length });
       }
       if (a === "delq") { this.sql.exec("DELETE FROM cq WHERE id=?", b.id | 0); return json({ ok: true }); }
       if (a === "announce") { const t = clean(b.text, 300); if (!t) this.kvSet("announce", "null"); else { const to = String(b.to || "").split(/[,،\n]/).map((x) => x.trim().toLowerCase()).filter(Boolean).slice(0, 50); const at = +b.delayMin > 0 ? now + b.delayMin * 60000 : 0; this.kvSet("announce", JSON.stringify({ id: now, text: t, at, until: +b.hours > 0 ? (at || now) + b.hours * 3600e3 : 0, to })); } return json({ ok: true }); }
@@ -302,7 +327,7 @@ export class Room extends DurableObject {
         if (this.phase !== "lobby") return this.send(ctx, "kicked", { reason: "اللعبة بدأت بالفعل. جرّب غرفة تانية" });
         if (this.players.length >= MAX_PLAYERS) return this.send(ctx, "kicked", { reason: "الغرفة اتملت" });
         const first = !this.players.some((x) => !x.bot);
-        p = { token, xp: acct.xp | 0, muted: !!acct.muted, name: acct.name, avatar: clean(d.avatar, 8) || "😎", score: 0, correct: 0, bot: false, joinedAt: ++this.seq, j: { fifty: 1, time: 1 }, isHost: first };
+        p = { token, xp: acct.xp | 0, muted: !!acct.muted, name: acct.name, avatar: clean(d.avatar, 8) || "😎", score: 0, correct: 0, bot: false, joinedAt: ++this.seq, j: { fifty: 1, time: 1, skip: 1, x2: 1 }, isHost: first };
         if (first) this.pub = !!d.pub;
         this.players.push(p);
       }
@@ -319,10 +344,23 @@ export class Room extends DurableObject {
     else if (e === "buzz") { this.onBuzz(p); }
     else if (e === "answer") { if (this.phase === "question" && this.rs && typeof d.choice === "number") return this.rushAnswer(p, d.choice); if (this.phase === "answering" && this.buzzed === p.token && typeof d.choice === "number") this.reveal({ player: p, choice: d.choice }); }
     else if (e === "joker") {
-      if (this.phase !== "answering" || this.buzzed !== p.token) return;
-      if (d.type === "fifty" && p.j.fifty > 0) { p.j.fifty--; const q = this.order[this.qIndex]; this.hidden = shuffle([0, 1, 2, 3].filter((i) => i !== q.a)).slice(0, 2); this.broadcast(); }
-      else if (d.type === "time" && p.j.time > 0) { p.j.time--; this.deadline += 5000; this.phaseMs += 5000; this.armAnswer(p, this.deadline - Date.now()); this.broadcast(); }
+      const q = this.order[this.qIndex]; if (!q) return;
+      p.j = Object.assign({ fifty: 1, time: 1, skip: 1, x2: 1 }, p.j || {});
+      const rushNow = this.phase === "question" && !!this.rs && !this.rs.ans[p.token], ansNow = this.phase === "answering" && this.buzzed === p.token;
+      if (!rushNow && !ansNow) return;
+      if (d.type === "fifty" && p.j.fifty > 0) {
+        const wr = shuffle([0, 1, 2, 3].filter((i) => i !== q.a && i < q.o.length)).slice(0, 2);
+        if (rushNow) { if (p.hid) return; p.j.fifty--; p.hid = wr; this.broadcast(); } else { p.j.fifty--; this.hidden = wr; this.broadcast(); }
+      }
+      else if (d.type === "time" && ansNow && p.j.time > 0) { p.j.time--; this.deadline += 5000; this.phaseMs += 5000; this.armAnswer(p, this.deadline - Date.now()); this.broadcast(); }
+      else if (d.type === "skip" && p.j.skip > 0) {
+        p.j.skip--;
+        if (rushNow) { this.rs.ans[p.token] = { choice: -1, t: Date.now(), skip: true }; const need = this.players.filter((x) => x.bot || x.online !== false); if (need.every((x) => this.rs.ans[x.token])) return this.finishRush(); this.broadcast(); }
+        else this.reveal({ player: p, choice: null, timeout: true, skip: true });
+      }
+      else if (d.type === "x2" && p.j.x2 > 0 && !p.x2) { p.j.x2--; p.x2 = true; this.broadcast(); }
     }
+    else if (e === "rematch") { if (!isHost || this.phase !== "final") return; if (this.players.length < 2) return this.send(ctx, "notice", { text: "محتاج لاعبين اتنين على الأقل 👥" }); this.startGame(); }
     else if (e === "reaction") { const emoji = clean(d.emoji, 4); for (const [t, c] of this.socks) if (t !== p.token) this.send(c, "reaction", { name: p.name, emoji }); }
     else if (e === "chat") {
       const text = clean(d.text, 120); if (!text) return; if (p.muted) return this.send(ctx, "notice", { text: "🔇 الأدمن كتمك. مش هتقدر تكتب في الشات" }); if (dirty(text)) return this.send(ctx, "notice", { text: "🚫 الألفاظ دي ممنوعة في الشات" }); const now = Date.now(); if (p.lastChat && now - p.lastChat < 700) return; p.lastChat = now;
@@ -379,8 +417,8 @@ export class Room extends DurableObject {
   finishRush() {
     const q = this.order[this.qIndex], rs = this.rs; if (!q || !rs) return; this.clearTimer(); this.clearBots(); this.rs = null;
     const res = []; let firstOk = true;
-    for (const p of this.players) { const a = rs.ans[p.token]; if (!a) { res.push({ name: p.name, avatar: p.avatar, ok: false, none: true, points: 0 }); continue; }
-      const ok = a.choice === q.a; let pts = 0; if (ok) { const left = Math.max(0, rs.ms - (a.t - rs.start)); pts = 100 + Math.round(100 * left / rs.ms); p.score += pts; p.correct++; }
+    for (const p of this.players) { const a = rs.ans[p.token]; if (!a || a.skip) { res.push({ name: p.name, avatar: p.avatar, ok: false, none: true, points: 0 }); continue; }
+      const ok = a.choice === q.a; let pts = 0; if (ok) { const left = Math.max(0, rs.ms - (a.t - rs.start)); pts = (100 + Math.round(100 * left / rs.ms)) * (p.x2 ? 2 : 1); p.score += pts; p.correct++; }
       res.push({ name: p.name, avatar: p.avatar, ok, points: pts, t: a.t, choice: a.choice }); }
     const okList = res.filter((r) => r.ok).sort((a, b) => a.t - b.t); if (okList[0]) { okList[0].points += 30; okList[0].first = true; const pl = this.players.find((x) => x.name === okList[0].name); if (pl) pl.score += 30; }
     this.rushRes = res.sort((a, b) => b.points - a.points).map((r) => ({ name: r.name, avatar: r.avatar, ok: r.ok, none: !!r.none, points: r.points, first: !!r.first, choice: r.choice }));
@@ -395,8 +433,8 @@ export class Room extends DurableObject {
       deadline: this.deadline, phaseMs: this.phaseMs || 0 };
     if (this.phase === "question" && this.lastWrong) snap.lastWrong = this.lastWrong;
     if (playing) snap.q = { index: this.qIndex + 1, total: this.order.length, category: q.c, text: q.q, rush: !!q.rush };
-    if (this.phase === "question" && this.rs && q) { snap.rush = true; snap.options = q.o; snap.answered = !!this.rs.ans[me.token]; snap.answeredN = Object.keys(this.rs.ans).length; }
-    if (this.phase === "answering") { snap.buzzedName = bp ? bp.name : ""; if (canAns) { snap.options = q.o; snap.hidden = this.hidden || []; snap.jokers = bp.j; } }
+    if (this.phase === "question" && this.rs && q) { snap.rush = true; snap.options = q.o; snap.answered = !!this.rs.ans[me.token]; snap.hidden = me.hid || []; snap.x2 = !!me.x2; if (!snap.answered) snap.jokers = Object.assign({ fifty: 1, skip: 1, x2: 1 }, me.j || {}); snap.answeredN = Object.keys(this.rs.ans).length; }
+    if (this.phase === "answering") { snap.buzzedName = bp ? bp.name : ""; if (canAns) { snap.options = q.o; snap.hidden = this.hidden || []; snap.jokers = Object.assign({ fifty: 1, time: 1, skip: 1, x2: 1 }, bp.j || {}); snap.x2 = !!bp.x2; } }
     if (this.phase === "reveal" && q) snap.reveal = { correctIndex: q.a, answerText: q.o[q.a], options: q.o, chosen: this.chosen, note: q.note || "", results: q.rush ? this.rushRes : undefined };
     if (this.phase === "final") snap.final = this.sorted().map((p) => ({ lv: p.bot ? 0 : Math.floor(Math.sqrt((p.xp | 0) / 40)) + 1, name: p.name, avatar: p.avatar, score: p.score, correct: p.correct }));
     return snap;
@@ -404,9 +442,9 @@ export class Room extends DurableObject {
   broadcast() { for (const [t, c] of this.socks) { const me = this.find(t); if (me) this.send(c, "state", this.snapshotFor(me)); } }
   clearTimer() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
   clearBots() { this.botTimers.forEach(clearTimeout); this.botTimers = []; }
-  startGame() { this.clearTimer(); this.clearBots(); this.order = this.pickRound(); this.qIndex = -1; this.players.forEach((p) => { p.score = 0; p.correct = 0; p.j = { fifty: 1, time: 1 }; }); this.nextQuestion(); this.report(); }
+  startGame() { this.clearTimer(); this.clearBots(); this.order = this.pickRound(); this.qIndex = -1; this.players.forEach((p) => { p.score = 0; p.correct = 0; p.j = { fifty: 1, time: 1, skip: 1, x2: 1 }; }); this.nextQuestion(); this.report(); }
   nextQuestion() {
-    this.clearTimer(); this.clearBots(); this.qIndex++; this.chosen = null; this.lastWrong = null; this.buzzed = null; this.hidden = []; this.lockedOut.clear();
+    this.clearTimer(); this.clearBots(); this.qIndex++; this.chosen = null; this.lastWrong = null; this.buzzed = null; this.hidden = []; this.lockedOut.clear(); this.players.forEach((x) => { x.hid = null; x.x2 = false; });
     if (this.qIndex >= this.order.length) { this.phase = "final"; this.deadline = 0; this.broadcast(); return; }
     this.rs = null; this.openBuzz(Q_TIME);
   }
@@ -424,12 +462,12 @@ export class Room extends DurableObject {
   reveal(res) {
     this.clearTimer(); this.clearBots(); const q = this.order[this.qIndex]; if (!q) return;
     if (res && typeof res.choice === "number" && res.choice === q.a) {
-      const left = Math.max(0, this.deadline - Date.now()), pts = 100 + Math.round(50 * Math.min(1, left / (this.at * 1000)));
+      const left = Math.max(0, this.deadline - Date.now()), pts = (100 + Math.round(50 * Math.min(1, left / (this.at * 1000)))) * (res.player.x2 ? 2 : 1);
       res.player.score += pts; res.player.correct++; this.phase = "reveal"; this.deadline = Date.now() + REVEAL_TIME; this.phaseMs = REVEAL_TIME;
       this.chosen = { name: res.player.name, avatar: res.player.avatar, choice: res.choice, correct: true, points: pts }; this.broadcast(); this.timer = setTimeout(() => this.nextQuestion(), REVEAL_TIME); return;
     }
     if (res && res.player) {
-      this.lockedOut.add(res.player.token); this.lastWrong = { name: res.player.name, text: typeof res.choice === "number" ? q.o[res.choice] : "", timeout: !!res.timeout }; this.chosen = null;
+      this.lockedOut.add(res.player.token); this.lastWrong = { name: res.player.name, text: typeof res.choice === "number" ? q.o[res.choice] : "", timeout: !!res.timeout, skip: !!res.skip }; this.chosen = null;
       if (this.players.some((p) => !this.lockedOut.has(p.token))) { this.openBuzz(REBUZZ_TIME); return; }
     }
     this.phase = "reveal"; this.deadline = Date.now() + REVEAL_TIME; this.phaseMs = REVEAL_TIME; this.chosen = null; this.broadcast(); this.timer = setTimeout(() => this.nextQuestion(), REVEAL_TIME);
