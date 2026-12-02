@@ -221,7 +221,7 @@
   .tg:after{content:"";position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.2s}
   .tg.on{background:var(--pink)}
   .tg.on:after{right:30px}
-  .jk{display:flex;gap:8px}
+  .jk{display:flex;gap:6px;flex-wrap:wrap}.jk button{min-width:46%}
   .jk button{flex:1;font-family:inherit;font-weight:900;font-size:13px;color:#fff;border:1px solid var(--amber);background:rgba(255,183,3,.12);border-radius:14px;padding:10px 6px;cursor:pointer}
   .jk button[disabled]{opacity:.35}
   .opt.gone{visibility:hidden}
@@ -859,15 +859,18 @@
   function renderPlay(s) {
     $("#qnum").textContent = "سؤال " + arNum(s.q.index) + "/" + arNum(s.q.total);
     $("#cat").textContent = (CAT_ICON[s.q.category] || "") + " " + s.q.category;
+    const jkHtml = (j, s, withTime) => '<div class="jk"><button data-j="fifty"' + (j.fifty ? "" : " disabled") + ">✂️ احذف إجابتين (" + arNum(j.fifty | 0) + ")</button>" + (withTime ? '<button data-j="time"' + (j.time ? "" : " disabled") + ">⏳ +٥ ثواني (" + arNum(j.time | 0) + ")</button>" : "") + '<button data-j="skip"' + (j.skip ? "" : " disabled") + ">⏭️ تخطّي (" + arNum(j.skip | 0) + ")</button>" + '<button data-j="x2"' + (j.x2 && !s.x2 ? "" : " disabled") + ">" + (s.x2 ? "✅ نقاط ×٢" : "✖️٢ ضاعف (" + arNum(j.x2 | 0) + ")") + "</button></div>";
     const qt = $("#qtext"); qt.textContent = s.q.text;
     qt.classList.toggle("em", /^[^\u0600-\u06FFa-zA-Z]{1,12}\s*=/.test(s.q.text));
     const area = $("#playArea");
     if (s.phase === "question" && s.rush) {
       if (rushKey !== s.q.index) { rushKey = s.q.index; rushPick = -1; }
-      area.innerHTML = '<div class="status">' + (s.answered ? "✅ جاوبت! مستنيين الباقي (" + arNum(s.answeredN) + "/" + arNum(s.players.length) + ")" : "⚡ الكل بيجاوب مع بعض. الأسرع والأدق بياخد أكتر!") + '</div><div class="opts" id="opts" style="margin-top:10px"></div>';
+      const rj = (!s.answered && s.jokers) ? jkHtml(s.jokers, s, false) : "";
+      area.innerHTML = '<div class="status">' + (s.answered ? "✅ جاوبت! مستنيين الباقي (" + arNum(s.answeredN) + "/" + arNum(s.players.length) + ")" : "⚡ الكل بيجاوب مع بعض. الأسرع والأدق بياخد أكتر!") + '</div>' + rj + '<div class="opts" id="opts" style="margin-top:10px"></div>';
+      area.querySelectorAll("[data-j]").forEach((jb) => { jb.onclick = () => { audio(); sndPop(); socket.emit("joker", { type: jb.dataset.j }); }; });
       const wrap = $("#opts");
       s.options.forEach((o, i) => {
-        const b = document.createElement("button"); b.className = "opt" + (s.answered && i !== rushPick ? " dim" : "") + (s.answered && i === rushPick ? " good" : ""); b.textContent = o; b.disabled = !!s.answered;
+        const b = document.createElement("button"); b.className = "opt" + ((s.hidden || []).includes(i) ? " gone" : "") + (s.answered && i !== rushPick ? " dim" : "") + (s.answered && i === rushPick ? " good" : ""); b.textContent = o; b.disabled = !!s.answered;
         b.onclick = () => { audio(); buzz(30); sndPop(); rushPick = i; wrap.querySelectorAll(".opt").forEach((x) => { x.disabled = true; x.classList.add("dim"); }); b.classList.remove("dim"); b.classList.add("good"); socket.emit("answer", { choice: i }); };
         wrap.appendChild(b);
       });
@@ -886,13 +889,12 @@
       if (b) b.onclick = () => { audio(); buzz(40); b.disabled = true; socket.emit("buzz"); };
       if (s.lastWrong) {
         const t = s.lastWrong;
-        $("#pstat").innerHTML = '❌ <span class="hl">' + esc(t.name) + "</span> " + (t.timeout ? "الوقت خلص" : "اختار «" + esc(t.text) + "»") + " — فرصة تانية للباقي!";
+        $("#pstat").innerHTML = '❌ <span class="hl">' + esc(t.name) + "</span> " + (t.skip ? "تخطّى السؤال" : t.timeout ? "الوقت خلص" : "اختار «" + esc(t.text) + "»") + " — فرصة تانية للباقي!";
       }
     } else if (s.phase === "answering") {
       if (s.you.isBuzzed) {
         const j = s.jokers || { fifty: 0, time: 0 };
-        area.innerHTML = '<div class="status">' + (s.hot ? esc(s.buzzedName) + " — " : "") + "إجابتك إيه؟ ⏱️</div>" +
-          '<div class="jk"><button data-j="fifty"' + (j.fifty ? "" : " disabled") + ">✂️ احذف إجابتين (" + arNum(j.fifty) + ")</button><button data-j=\"time\"" + (j.time ? "" : " disabled") + ">⏳ +٥ ثواني (" + arNum(j.time) + ")</button></div>" +
+        area.innerHTML = '<div class="status">' + (s.hot ? esc(s.buzzedName) + " — " : "") + "إجابتك إيه؟ ⏱️</div>" + jkHtml(j, s, true) +
           '<div class="opts" id="opts" style="margin-top:10px"></div>';
         const wrap = $("#opts");
         s.options.forEach((o, i) => {
@@ -937,6 +939,7 @@
     $("#podium").innerHTML = pod(p2, "p2", "🥈") + pod(p1, "p1", "🥇") + pod(p3, "p3", "🥉");
     $("#finalList").innerHTML = list.map((p, i) => arNum(i + 1) + ". " + esc(p.avatar) + " " + esc(p.name) + " — <b>" + arNum(p.score) + "</b> نقطة").join("<br>");
     $("#againBtn").style.display = ""; $("#againBtn").textContent = s.online ? "🔁 العب تاني / غيّر الإعدادات" : "🔁 العب تاني";
+    { let rb = $("#rematchBtn"); if (!rb) { rb = document.createElement("button"); rb.id = "rematchBtn"; rb.className = "btn"; rb.textContent = "⚡ ريماتش: نفس اللاعبين دلوقتي"; rb.onclick = () => { audio(); socket.emit("rematch"); }; $("#againBtn").parentNode.insertBefore(rb, $("#againBtn")); } rb.style.display = s.online && s.you.isHost ? "" : "none"; }
     if (lastPhase !== "final") {
       const won = s.players.length > 1 && s.you.score > 0 && p1 && s.you.score >= p1.score;
       P.games++; if (won) P.wins++; P.correct += s.you.correct; if (P.kids) P.st.kidsGames++;
@@ -1578,7 +1581,8 @@
     const on = !!s.online; document.body.classList.toggle("onl", on); document.body.classList.toggle("guest", on && !s.you.isHost);
     $("#chatFab").style.display = on ? "block" : "none"; $("#chatFab").dataset.n = unread ? arNum(unread) : "";
     const bar = $("#onlBar");
-    if (on && s.phase === "lobby") { bar.style.display = "block"; bar.innerHTML = '<div class="status">كود الغرفة (ابعته لصحابك)</div><div class="big-t" style="letter-spacing:6px;direction:ltr">' + esc(s.code) + '</div><div class="row"><button class="btn ghost" id="cpCode">📋 انسخ</button><button class="btn ghost" id="shCode">📤 شارك</button></div>' + (s.you.isHost ? "" : '<div class="status">الهوست هو اللي بيبدأ اللعبة ⏳</div>'); 
+    if (on && s.phase === "lobby") { bar.style.display = "block"; bar.innerHTML = '<div class="status">كود الغرفة (ابعته لصحابك)</div><div class="big-t" style="letter-spacing:6px;direction:ltr">' + esc(s.code) + '</div><div class="row"><button class="btn ghost" id="cpCode">📋 انسخ</button><button class="btn ghost" id="shCode">📤 شارك</button></div><div class="row"><button class="btn" id="waCode">💬 ادعو صاحبك على واتساب</button></div>' + (s.you.isHost ? "" : '<div class="status">الهوست هو اللي بيبدأ اللعبة ⏳</div>'); 
+      $("#waCode").onclick = () => { const t = "تعالى العب زغروطة معايا! 🎉\nكود الغرفة: " + s.code + "\nادخل من اللينك:\n" + srvHttp() + "/?room=" + s.code; const u = "https://wa.me/?text=" + encodeURIComponent(t); let w = null; try { w = window.open(u, "_blank"); } catch (e) {} if (!w) { try { location.href = u; } catch (e) {} } };
       $("#cpCode").onclick = () => { try { navigator.clipboard.writeText(s.code); } catch (e) {} toast("اتنسخ ✅"); };
       $("#shCode").onclick = () => { const t = "تعالى العب زغروطة! كود الغرفة: " + s.code + "\n" + srvHttp() + "/?room=" + s.code; if (navigator.share) navigator.share({ text: t }).catch(() => {}); else { try { navigator.clipboard.writeText(t); } catch (e) {} toast("اتنسخ ✅"); } }; }
     else bar.style.display = "none";
