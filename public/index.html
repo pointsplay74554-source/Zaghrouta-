@@ -1555,7 +1555,6 @@ window.addEventListener("error", function () { setTimeout(window.__splashOff, 12
     document.querySelectorAll("#xbody [data-d]").forEach((b) => { b.onclick = () => { const o = P.custom.splice(+b.dataset.d, 1)[0]; const j = BANK.indexOf(o); if (j >= 0) BANK.splice(j, 1); save(); drawProf(); mine(); }; });
   }
   $("#shopBtn").onclick = () => { started(); shop(); }; $("#boardBtn").onclick = () => { started(); boardScr(); }; $("#mineBtn").onclick = () => { started(); mine(); };
-  buildAv(); applyFrame();
   BADGES.push({ id:"coin", i:"🪙", n:"جامع العملات", d:"اجمع ٣٠٠ عملة", f:() => (P.coins + Object.keys(P.own).length * 100) >= 300 }, { id:"dom", i:"🁣", n:"ملك الدومينو", d:"اكسب دومينو", f:() => P.st.domWins >= 1 }, { id:"cus", i:"✍️", n:"صانع أسئلة", d:"ضيف سؤال من عندك", f:() => P.custom.length >= 1 });
   P.st.domWins = P.st.domWins || 0;
 
@@ -1678,7 +1677,7 @@ window.addEventListener("error", function () { setTimeout(window.__splashOff, 12
     $("#oOut").onclick = () => { P.acct = null; save(); clearInterval(pingIv); leaveOnl(false); showAuth(); };
     $("#oPw").onclick = () => window.__chgPw();
     $("#oPub").onclick = () => { pub = !pub; $("#oPub").classList.toggle("on", pub); };
-    $("#oNew").onclick = async () => { try { const r = await api("/api/newcode", {}); connect(r.code, pub); } catch (e) { err(e); } };
+    $("#oNew").onclick = async () => { try { const r = await api("/api/newcode", {}); connect(r.code, pub); } catch (e) { connect(String(100000 + Math.floor(Math.random() * 900000)), pub); } };
     $("#oJoinBtn").onclick = () => { const r = $("#oJoinRow"); const show = r.style.display === "none"; r.style.display = show ? "" : "none"; if (show) $("#oCode").focus(); };
     $("#oCode").oninput = () => { $("#oCode").value = $("#oCode").value.replace(/[^0-9]/g, "").slice(0, 6); $("#oCodeErr").style.display = "none"; };
     $("#oJoin").onclick = () => { const c = $("#oCode").value.trim(); if (!/^\d{6}$/.test(c)) { $("#oCodeErr").style.display = ""; return; } connect(c, false); };
@@ -1734,7 +1733,7 @@ window.addEventListener("error", function () { setTimeout(window.__splashOff, 12
     $("#oBk").onclick = onlineHub;
   }
   $("#onlBtn").onclick = () => { started(); onlineHub(); };
-  startPing();
+  try { startPing(); } catch (e) { console.error(e); }
 
 
   /* ============ شاشة الدخول + إعلانات الأدمن ============ */
@@ -1862,8 +1861,8 @@ window.addEventListener("error", function () { setTimeout(window.__splashOff, 12
   window.addEventListener("online", () => { const o = $("#sysBox"); if (o && o.dataset.k === "o") o.remove(); toast("✅ النت رجع"); });
   if (isWeb() && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 /* ---------- تشغيل ---------- */
-  touchStreak(); applyTheme(); drawProf(); checkBadges();
-  startTick();
+  const bootSafe = (f) => { try { f(); } catch (e) { console.error(e); } };
+  bootSafe(buildAv); bootSafe(applyFrame); bootSafe(touchStreak); bootSafe(applyTheme); bootSafe(drawProf); bootSafe(checkBadges); bootSafe(startTick);
   setTimeout(() => { const sp = $("#splash"); if (sp) { sp.classList.add("off"); setTimeout(() => sp.remove(), 700); } }, FAST ? 100 : 1400);
   document.addEventListener("pointerdown", () => { if (P.music) { audio(); Music.on(); } }, { once: true });
 })();
