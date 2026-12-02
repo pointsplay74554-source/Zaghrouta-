@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0614">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" media="print" onload="this.media='all'">
 <title>زغروطة</title>
 </head>
 <body>
 <style>
-  .au-err{white-space:pre-line}@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+  .au-err{white-space:pre-line}
 
   :root{
     --bg:#0b0614; --ink:#ffffff; --muted:#a99fc4;
@@ -327,6 +328,12 @@
   .av.up .cb{position:absolute;bottom:-6px;left:-6px;background:linear-gradient(135deg,var(--pink),var(--rgb2));border-radius:99px;font-size:11px;padding:3px 6px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
 </style>
 <div id="splash"><div class="sp-logo">زغروطة</div><div class="sp-e">🎉</div><div class="sp-bar"><i></i></div></div>
+<script>
+window.__splashOff = function () { var s = document.getElementById("splash"); if (s) { s.classList.add("off"); setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 700); } };
+setTimeout(window.__splashOff, 4000);
+window.addEventListener("load", function () { setTimeout(window.__splashOff, 1500); });
+window.addEventListener("error", function () { setTimeout(window.__splashOff, 1200); });
+</script>
 <div id="app" dir="rtl">
 
   <section id="s-home" class="screen on">
@@ -1842,7 +1849,7 @@
     document.addEventListener("pointerdown", () => { sndWhoosh(); }, { once: true });
   }
   /* ---- لينك الدعوة ---- */
-  { const q = new URLSearchParams(location.search).get("room"); if (q && /^[A-Za-z]{3,6}$/.test(q)) { window.__pendingRoom = q.toUpperCase(); try { history.replaceState(null, "", location.pathname); } catch (e) {} } }
+  { const q = new URLSearchParams(location.search).get("room"); if (q && /^[0-9]{6}$/.test(q)) { window.__pendingRoom = q; try { history.replaceState(null, "", location.pathname); } catch (e) {} } }
   function tryPending() { setTimeout(() => { const c = window.__pendingRoom; if (c && P.acct) { window.__pendingRoom = null; started(); connect(c, false); } }, 1200); }
   if (P.acct) tryPending();
   /* ---- الشروط والخصوصية + لا إنترنت + سيرفيس وركر ---- */
