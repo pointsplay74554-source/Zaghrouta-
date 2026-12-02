@@ -833,7 +833,7 @@
       const d = document.createElement("div");
       d.className = "pchip" + (p.isYou ? " you" : "");
       d.innerHTML = '<span class="em' + (p.lv >= 10 ? " fr3" : p.lv >= 6 ? " fr2" : p.lv >= 3 ? " fr1" : "") + '">' + esc(p.avatar) + '</span><span style="min-width:0"><span class="nm">' + esc(p.name) + (p.isYou ? " (إنت)" : "") + '</span><div class="sub">' + (p.isHost ? '<span class="badge">هوست</span> ' : "") + (p.lv ? '<span class="lvb">⭐' + arNum(p.lv) + "</span> " : "") + (p.bot ? "🤖 بوت" : "") + "</div></span>" + (s.online && !p.isYou && !p.bot ? '<button class="pdots">⋯</button>' : "");
-      const pd = d.querySelector(".pdots"); if (pd) pd.onclick = () => window.__pSheet && window.__pSheet(p, s);
+      const pd = d.querySelector(".pdots"); if (pd) { pd.onclick = () => window.__pSheet && window.__pSheet(p, s); d.style.cursor = "pointer"; d.onclick = (ev) => { if (ev.target !== pd && window.__pSheet) window.__pSheet(p, s); }; }
       wrap.appendChild(d);
     });
     const pool = P.kids ? kidsPool() : BANK;
@@ -1279,14 +1279,17 @@
     document.querySelectorAll("#profBody [data-t]").forEach((b) => { b.onclick = () => { if (b.disabled) return; P.title = b.dataset.t; save(); drawProfile(); drawProf(); sndPop(); }; });
   }
   function drawSettings() {
+    if (P.contact == null && P.srv) api("/api/announce").then((r) => { P.contact = r.contact || ""; drawSettings(); }).catch(() => { P.contact = ""; });
     const T = [["violet", "🟣 بنفسجي"], ["ocean", "🔵 محيط"], ["forest", "🟢 غابة"], ["sunset", "🟠 غروب"], ["gold", "🟡 دهب"]];
     const sw = (id, label, on) => '<div class="sw"><span>' + label + '</span><button class="tg' + (on ? " on" : "") + '" id="' + id + '"></button></div>';
     $("#setBody").innerHTML = '<div class="card"><div class="label">الثيم</div><div class="chips">' + T.map((t) => '<button class="chip' + (P.theme === t[0] ? " on" : "") + '" data-th="' + t[0] + '">' + t[1] + "</button>").join("") + "</div></div>" +
       '<div class="card"><div class="label">🎵 صوت الموسيقى</div><input type="range" class="vol" id="vMus" min="0" max="100" value="' + Math.round((P.mvol == null ? 0.55 : P.mvol) * 100) + '"><div class="label" style="margin-top:10px">🔊 صوت المؤثرات</div><input type="range" class="vol" id="vSfx" min="0" max="100" value="' + Math.round((P.svol == null ? 0.85 : P.svol) * 100) + '"></div>' +
       '<div class="card">' + sw("tgMusic", "🎵 موسيقى خلفية", P.music) + sw("tgSfx", "🔊 المؤثرات الصوتية", P.sfx) + sw("tgKids", "👶 وضع الأطفال (أسئلة مناسبة وأسهل)", P.kids) + "</div>" +
       '<div class="card"><div class="label">الصعوبة الافتراضية للجرس</div><div class="chips">' + [[0, "🎲 مختلط"], [1, "😊 سهل"], [2, "😎 متوسط"], [3, "🔥 صعب"]].map((d) => '<button class="chip' + (P.diff === d[0] ? " on" : "") + '" data-df="' + d[0] + '">' + d[1] + "</button>").join("") + "</div></div>" +
-      '<div class="card" style="text-align:center">' + (P.acct ? '<div class="status">مسجّل دخول باسم</div><div class="big-t">' + esc(P.acct.name) + '</div><button class="btn ghost" id="outBtn">🚪 تسجيل خروج</button><button class="btn ghost" id="pwBtn">🔑 غيّر كلمة السر</button><button class="btn ghost" id="allBtn">🛡️ اخرج من كل الأجهزة التانية</button><button class="btn ghost" id="recBtn">🆘 كود استرجاع الحساب</button>' : '<div class="status">مش مسجّل دخول</div><button class="btn" id="inBtn">🔑 تسجيل دخول</button>') + '</div>' +
+      '<div class="card" style="text-align:center">' + (P.acct ? '<div class="status">مسجّل دخول باسم</div><div class="big-t">' + esc(P.acct.name) + '</div><div class="status" style="margin-top:10px">✏️ اسم الظهور (بيظهر لأصحابك وفي الغرف بدل اسم المستخدم)</div><div class="row" style="margin-top:6px;justify-content:center"><input id="dnIn" maxlength="24" placeholder="' + esc(P.acct.name) + '" value="' + esc(P.acct.dname || "") + '" style="flex:2;max-width:220px"/><button class="btn ghost" id="dnBtn" style="flex:1">حفظ</button></div><div class="status" id="dnMsg"></div><button class="btn ghost" id="outBtn">🚪 تسجيل خروج</button><button class="btn ghost" id="pwBtn">🔑 غيّر كلمة السر</button><button class="btn ghost" id="allBtn">🛡️ اخرج من كل الأجهزة التانية</button><button class="btn ghost" id="recBtn">🆘 كود استرجاع الحساب</button>' : '<div class="status">مش مسجّل دخول</div><button class="btn" id="inBtn">🔑 تسجيل دخول</button>') + '</div>' + (P.contact ? '<button class="btn ghost" id="bugBtn">🐞 بلّغ عن مشكلة / تواصل</button>' : "") +
       '<button class="btn ghost" id="resetBtn">🗑️ امسح كل تقدمي</button>';
+    if ($("#dnBtn")) $("#dnBtn").onclick = () => { $("#dnMsg").textContent = ""; api("/api/displayname", { token: P.acct.token, dname: $("#dnIn").value }).then((r) => { P.acct.dname = r.dname; save(); $("#dnIn").value = r.dname; $("#dnMsg").textContent = "✅ هيظهر باسم: " + r.show; toast("✅ اسم الظهور اتحفظ"); }).catch((e) => { $("#dnMsg").textContent = e.message || "حصلت مشكلة"; }); };
+    if ($("#bugBtn")) $("#bugBtn").onclick = () => { const v = P.friendsCache && P.friendsCache.ver ? "v" + P.friendsCache.ver : "v1"; const un = P.acct ? P.acct.name : "زائر"; const txt = "🐞 بلاغ عن مشكلة في لعبة زغروطة\nالنسخة: " + v + "\nاسم المستخدم: " + un + "\nالمشكلة: "; const url = "https://wa.me/" + P.contact + "?text=" + encodeURIComponent(txt); const w = window.open(url, "_blank"); if (!w) location.href = url; };
     if ($("#recBtn")) $("#recBtn").onclick = () => window.__newRecovery(); if ($("#pwBtn")) $("#pwBtn").onclick = () => window.__chgPw(); if ($("#allBtn")) $("#allBtn").onclick = () => window.__logoutAll(); if ($("#outBtn")) $("#outBtn").onclick = () => { window.__logout(); window.__login(); }; if ($("#inBtn")) $("#inBtn").onclick = () => window.__login();
     document.querySelectorAll("#setBody [data-th]").forEach((b) => { b.onclick = () => { P.theme = b.dataset.th; save(); applyTheme(); drawSettings(); sndPop(); }; });
     document.querySelectorAll("#setBody [data-df]").forEach((b) => { b.onclick = () => { P.diff = +b.dataset.df; save(); drawSettings(); sndPop(); }; });
@@ -1535,7 +1538,7 @@
   const normUrl = (u) => { u = (u || "").trim().replace(/\s+/g, ""); if (!u) return ""; if (!/^https?:\/\//i.test(u)) u = "https://" + u; return u.replace(/\/+$/, ""); };
   function startPing() {
     clearInterval(pingIv); if (!P.srv || !P.acct) return;
-    const f = () => !P.acct ? clearInterval(pingIv) : api("/api/ping", { token: P.acct.token, room: onlCode }).then((r) => { P.friendsCache = r; showAnn(r.announce); checkSrv(r); if (r.news) showNews(r.news); }).catch((e) => { if (/دخول|اتحظر|محظور/.test(e.message)) { P.acct = null; save(); clearInterval(pingIv); showAuth(e.message); } });
+    const f = () => !P.acct ? clearInterval(pingIv) : api("/api/ping", { token: P.acct.token, room: onlCode }).then((r) => { P.friendsCache = r; if (r.me) P.acct.dname = r.me.dname || ""; if (r.contact !== undefined) P.contact = r.contact; if (r.requests) { const rn = r.requests.length; if (P._reqN != null && rn > P._reqN) { toast("📨 عندك طلب صداقة جديد"); sndPop(); } P._reqN = rn; } showAnn(r.announce); checkSrv(r); if (r.news) showNews(r.news); }).catch((e) => { if (/دخول|اتحظر|محظور/.test(e.message)) { P.acct = null; save(); clearInterval(pingIv); showAuth(e.message); } });
     f(); pingIv = setInterval(f, 20000);
   }
   /* ---- اتصال الغرفة ---- */
@@ -1551,7 +1554,7 @@
         else if (x.e === "reaction") { if (handlers.reaction) handlers.reaction(x.d); }
         else if (x.e === "notice") toast(x.d.text);
         else if (x.e === "joined") { chatLog = x.d.chat || []; drawChat(); }
-        else if (x.e === "chat") { if (mutedL().includes(String(x.d.name).toLowerCase())) return; chatLog.push(x.d); if (!$("#chatBox").classList.contains("on")) { unread++; } drawChat(); }
+        else if (x.e === "chat") { if (mutedL().includes(String(x.d.uname || x.d.name).toLowerCase())) return; chatLog.push(x.d); if (!$("#chatBox").classList.contains("on")) { unread++; } drawChat(); }
         else if (x.e === "kicked") { toast(x.d.reason || "اتفصلت"); me.closed = true; leaveOnl(false); show("s-home"); if (x.d.auth) { P.acct = null; save(); showAuth(x.d.reason); } }
       };
       ws.onclose = () => { if (me.closed || onl !== me) return; if (retry < 40) { retry++; if (retry === 1 || retry % 8 === 0) toast("📡 الاتصال اتقطع... بحاول أرجّعك"); setTimeout(() => { if (onl === me && !me.closed) open(); }, Math.min(1000 + retry * 700, 4000)); } else { toast("الاتصال انقطع"); leaveOnl(false); show("s-home"); } };
@@ -1587,7 +1590,7 @@
       $("#cpCode").onclick = () => { try { navigator.clipboard.writeText(s.code); } catch (e) {} toast("اتنسخ ✅"); };
       $("#shCode").onclick = () => { const t = "تعالى العب زغروطة! كود الغرفة: " + s.code + "\n" + srvHttp() + "/?room=" + s.code; if (navigator.share) navigator.share({ text: t }).catch(() => {}); else { try { navigator.clipboard.writeText(t); } catch (e) {} toast("اتنسخ ✅"); } }; }
     else bar.style.display = "none";
-    if (on && s.phase === "final" && !scored) { scored = true; onlDaily(); if (P.acct && P.srv) { const rank = s.final ? s.final.findIndex((f) => f.name === s.you.name) : -1; api("/api/score", { token: P.acct.token, xp: Math.round(s.you.score / 10), win: rank === 0 }).catch(() => {}); } }
+    if (on && s.phase === "final" && !scored) { scored = true; onlDaily(); if (P.acct && P.srv) { const rank = s.final ? s.final.findIndex((f) => (f.token && s.you.token ? f.token === s.you.token : f.name === s.you.name)) : -1; api("/api/score", { token: P.acct.token, xp: Math.round(s.you.score / 10), win: rank === 0 }).catch(() => {}); } }
     if (s.phase !== "final") scored = false;
   };
   /* ---- شات + أدوات اللاعبين ---- */
@@ -1595,15 +1598,16 @@
   const QUICK = ["يلا بينا 🔥", "حظ سعيد 🍀", "ايه ده! 😱", "GG 👏", "لحظة ✋", "إنت جامد 😎", "هههه 😂", "استنوني ⏳", "هكسبكم 😈"];
   if ($("#qc")) { $("#qc").innerHTML = QUICK.map((t) => "<button>" + t + "</button>").join(""); $("#qc").querySelectorAll("button").forEach((b) => { b.onclick = () => { window.__onl("chat", { text: b.textContent }); }; }); }
   window.__pSheet = (p, s) => {
-    const old = $("#psheet"); if (old) old.remove(); const d = document.createElement("div"); d.id = "psheet"; const m = mutedL().includes(p.name.toLowerCase());
-    d.innerHTML = '<div class="sh"><div class="big-t" style="text-align:center">' + esc(p.avatar) + " " + esc(p.name) + '</div><button class="btn ghost" data-a="prof">👤 البروفايل</button><button class="btn ghost" data-a="mute">' + (m ? "🔊 فك الكتم عندي" : "🔇 اكتم شاته عندي") + '</button><button class="btn ghost" data-a="rep">🚩 بلّغ عن اللاعب</button>' + (s.you.isHost ? '<button class="btn ghost" data-a="kick">🚪 اطرده من الغرفة</button>' : "") + '<button class="btn ghost" data-a="x">إغلاق</button></div>';
+    const old = $("#psheet"); if (old) old.remove(); const d = document.createElement("div"); d.id = "psheet"; const pid = p.uname || p.name; const m = mutedL().includes(pid.toLowerCase());
+    d.innerHTML = '<div class="sh"><div class="big-t" style="text-align:center">' + esc(p.avatar) + " " + esc(p.name) + '</div><button class="btn ghost" data-a="add">➕ ضيف صاحب</button><button class="btn ghost" data-a="prof">👤 البروفايل</button><button class="btn ghost" data-a="mute">' + (m ? "🔊 فك الكتم عندي" : "🔇 اكتم شاته عندي") + '</button><button class="btn ghost" data-a="rep">🚩 بلّغ عن اللاعب</button>' + (s.you.isHost ? '<button class="btn ghost" data-a="kick">🚪 اطرده من الغرفة</button>' : "") + '<button class="btn ghost" data-a="x">إغلاق</button></div>';
     document.body.appendChild(d); d.onclick = (e) => { if (e.target === d) d.remove(); };
     d.querySelectorAll("[data-a]").forEach((b) => { b.onclick = async () => { const a = b.dataset.a; d.remove();
-      if (a === "mute") { let l = mutedL(), k = p.name.toLowerCase(); l = m ? l.filter((x) => x !== k) : l.concat(k); LS.setItem("zg_mutedp", JSON.stringify(l)); toast(m ? "اتفك الكتم" : "🔇 اتكتم عندك"); }
+      if (a === "add") { if (!P.acct) { toast("سجّل دخول الأول"); return; } try { const rr = await api("/api/friend", { token: P.acct.token, name: pid }); toast(rr.mutual ? "✅ بقيتوا أصحاب 🎉" : "✅ اتبعت طلب الصداقة"); } catch (e) { err(e); } }
+      if (a === "mute") { let l = mutedL(), k = pid.toLowerCase(); l = m ? l.filter((x) => x !== k) : l.concat(k); LS.setItem("zg_mutedp", JSON.stringify(l)); toast(m ? "اتفك الكتم" : "🔇 اتكتم عندك"); }
       else if (a === "kick") { window.__onl("kick", { token: p.token }); }
-      else if (a === "prof") { profScr(p.name, true); }
+      else if (a === "prof") { profScr(pid, true); }
       else if (a === "rep") { const R = ["ألفاظ وحشة", "بيضايق اللاعبين", "اسم أو صورة مش مناسبة", "غش أو إزعاج"]; const w = document.createElement("div"); w.id = "psheet"; w.innerHTML = '<div class="sh"><div class="big-t" style="text-align:center">🚩 سبب البلاغ</div>' + R.map((r) => '<button class="btn ghost" data-r="' + r + '">' + r + "</button>").join("") + '<button class="btn ghost" data-r="">إلغاء</button></div>'; document.body.appendChild(w);
-        w.querySelectorAll("[data-r]").forEach((x) => { x.onclick = async () => { w.remove(); if (!x.dataset.r) return; try { await api("/api/report", { token: P.acct.token, name: p.name, why: x.dataset.r, room: onlCode }); toast("✅ وصل البلاغ للأدمن"); } catch (e) { err(e); } }; }); } }; });
+        w.querySelectorAll("[data-r]").forEach((x) => { x.onclick = async () => { w.remove(); if (!x.dataset.r) return; try { await api("/api/report", { token: P.acct.token, name: pid, why: x.dataset.r, room: onlCode }); toast("✅ وصل البلاغ للأدمن"); } catch (e) { err(e); } }; }); } }; });
   };
   /* ---- تحدي اليوم + سلاسل ---- */
   function onlDaily() {
@@ -1652,7 +1656,7 @@
   const lvOf = (xp) => Math.floor(Math.sqrt((xp || 0) / 40)) + 1;
   async function profScr(name, back) {
     try { const r = await api("/api/profile", { name }); const p = r.p; const lv = lvOf(p.xp);
-      X("👤 " + esc(p.name), '<div class="card" style="text-align:center"><div style="font-size:54px">' + esc(p.avatar) + '</div><div class="big-t">' + esc(p.name) + '</div><div class="status">' + (p.online ? "🟢 أونلاين" : "⚫ مش أونلاين") + '</div><div class="row" style="justify-content:center"><span class="lvb">⭐ مستوى ' + arNum(lv) + "</span></div></div>" +
+      X("👤 " + esc(p.dname || p.name), '<div class="card" style="text-align:center"><div style="font-size:54px">' + esc(p.avatar) + '</div><div class="big-t">' + esc(p.dname || p.name) + '</div>' + (p.dname && p.dname !== p.name ? '<div class="status">اسم المستخدم: ' + esc(p.name) + "</div>" : "") + '<div class="status">' + (p.online ? "🟢 أونلاين" : "⚫ مش أونلاين") + '</div><div class="row" style="justify-content:center"><span class="lvb">⭐ مستوى ' + arNum(lv) + "</span></div></div>" +
         '<div class="card">🏅 الترتيب العام: <b>#' + arNum(p.rank) + "</b><br>✨ " + arNum(p.xp) + " XP<br>🏆 " + arNum(p.wins) + " فوز • 🎮 " + arNum(p.games) + " جولة</div>" +
         (P.acct && p.name.toLowerCase() !== P.acct.name.toLowerCase() ? '<button class="btn ghost" id="pfAdd">➕ ضيفه صاحب</button>' : "") + '<button class="btn ghost" id="oBk">⬅️ رجوع</button>');
       if ($("#pfAdd")) $("#pfAdd").onclick = async () => { try { await api("/api/friend", { token: P.acct.token, name: p.name }); toast("اتضاف ✅"); } catch (e) { err(e); } };
@@ -1664,7 +1668,7 @@
     try { const r = await api("/api/leaderboard", { token: P.acct ? P.acct.token : "" }); const rows = wk ? r.week : r.rows;
       X("🏅 الترتيب", '<div class="lbtabs"><button class="chip' + (wk ? " on" : "") + '" id="lbW">📅 الأسبوع</button><button class="chip' + (wk ? "" : " on") + '" id="lbA">🌍 كل الوقت</button></div>' +
         (r.my ? '<div class="card status">ترتيبك العام: <b>#' + arNum(r.my.rank) + "</b> • " + arNum(wk ? r.my.wxp : r.my.xp) + " XP</div>" : "") +
-        (rows.length ? rows.map((x, i) => '<div class="card" data-p="' + esc(x.name) + '" style="display:flex;justify-content:space-between;gap:8px"><b>' + (["🥇", "🥈", "🥉"][i] || arNum(i + 1) + ".") + " " + esc(x.avatar) + " " + esc(x.name) + '</b><span><span class="lvb">⭐' + arNum(lvOf(x.xp)) + "</span> " + arNum(x.xp) + " XP</span></div>").join("") : '<div class="card status">' + (wk ? "لسه محدش لعب الأسبوع ده. كون إنت الأول!" : "لسه مفيش ترتيب") + "</div>") + '<div class="status">الأسبوع بيبدأ كل سبت</div><button class="btn ghost" id="oBk">⬅️ رجوع</button>');
+        (rows.length ? rows.map((x, i) => '<div class="card" data-p="' + esc(x.name) + '" style="display:flex;justify-content:space-between;gap:8px"><b>' + (["🥇", "🥈", "🥉"][i] || arNum(i + 1) + ".") + " " + esc(x.avatar) + " " + esc(x.dn || x.name) + '</b><span><span class="lvb">⭐' + arNum(lvOf(x.xp)) + "</span> " + arNum(x.xp) + " XP</span></div>").join("") : '<div class="card status">' + (wk ? "لسه محدش لعب الأسبوع ده. كون إنت الأول!" : "لسه مفيش ترتيب") + "</div>") + '<div class="status">الأسبوع بيبدأ كل سبت</div><button class="btn ghost" id="oBk">⬅️ رجوع</button>');
       $("#oBk").onclick = onlineHub; $("#lbW").onclick = () => lbScr(true); $("#lbA").onclick = () => lbScr(false);
       document.querySelectorAll("#xbody [data-p]").forEach((c) => { c.onclick = () => profScr(c.dataset.p, false); });
     } catch (e) { err(e); }
@@ -1673,11 +1677,14 @@
     if (!P.acct) { toast("سجّل دخول الأول"); return; }
     try {
       const r = await api("/api/ping", { token: P.acct.token, room: onlCode });
-      X("👥 أصحابي", '<div class="card"><div class="row"><input id="fN" maxlength="16" placeholder="اسم صاحبك" style="flex:2"/><button class="btn ghost" id="fAdd" style="flex:1">➕ ضيف</button></div></div>' +
-        (r.requests.length ? '<div class="card"><div class="label">ضافوك</div>' + r.requests.map((n) => '<button class="btn ghost" data-a="' + esc(n) + '">➕ ضيف ' + esc(n) + " كمان</button>").join("") + "</div>" : "") +
-        (r.friends.length ? r.friends.map((f) => '<div class="card" style="display:flex;align-items:center;gap:8px;justify-content:space-between"><b>' + (f.online ? "🟢" : "⚫") + " " + esc(f.avatar) + " " + esc(f.name) + "</b>" + (f.room ? '<button class="chip" data-j="' + esc(f.room) + '">🎮 ادخل (' + esc(f.room) + ")</button>" : '<button class="chip" data-r="' + esc(f.name) + '">🗑️</button>') + "</div>").join("") : '<div class="card status">مفيش أصحاب لسه</div>') + '<button class="btn ghost" id="oBk">⬅️ رجوع</button>');
+      X("👥 أصحابي", '<div class="card"><div class="row"><input id="fN" maxlength="16" placeholder="اسم المستخدم بتاع صاحبك" style="flex:2"/><button class="btn ghost" id="fAdd" style="flex:1">➕ ضيف</button></div></div>' +
+        (r.requests.length ? '<div class="card"><div class="label">📨 طلبات صداقة</div>' + r.requests.map((n) => '<div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0"><b>' + esc(n.dn || n.name) + '</b><span><button class="chip" data-ok="' + esc(n.name) + '">✔️ قبول</button> <button class="chip" data-no="' + esc(n.name) + '">✖️ رفض</button></span></div>').join("") + "</div>" : "") +
+        (r.sent && r.sent.length ? '<div class="card"><div class="label">⏳ طلبات بعتها (لسه ماتردتش)</div>' + r.sent.map((n) => '<div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0"><b>' + esc(n.dn || n.name) + '</b><button class="chip" data-cx="' + esc(n.name) + '">إلغاء</button></div>').join("") + "</div>" : "") +
+        (r.friends.length ? r.friends.map((f) => '<div class="card" style="display:flex;align-items:center;gap:8px;justify-content:space-between"><b>' + (f.online ? "🟢" : "⚫") + " " + esc(f.avatar) + " " + esc(f.dn || f.name) + "</b>" + (f.room ? '<button class="chip" data-j="' + esc(f.room) + '">🎮 ادخل (' + esc(f.room) + ")</button>" : '<button class="chip" data-r="' + esc(f.name) + '">🗑️</button>') + "</div>").join("") : '<div class="card status">مفيش أصحاب لسه</div>') + '<button class="btn ghost" id="oBk">⬅️ رجوع</button>');
       $("#fAdd").onclick = async () => { try { await api("/api/friend", { token: P.acct.token, name: $("#fN").value }); toast("اتضاف ✅"); friendsScr(); } catch (e) { err(e); } };
-      document.querySelectorAll("#xbody [data-a]").forEach((b) => { b.onclick = async () => { try { await api("/api/friend", { token: P.acct.token, name: b.dataset.a }); friendsScr(); } catch (e) { err(e); } }; });
+      document.querySelectorAll("#xbody [data-ok]").forEach((b) => { b.onclick = async () => { try { await api("/api/friend", { token: P.acct.token, name: b.dataset.ok }); toast("✅ بقيتوا أصحاب 🎉"); } catch (e) { err(e); } friendsScr(); }; });
+      document.querySelectorAll("#xbody [data-no]").forEach((b) => { b.onclick = async () => { await api("/api/friend", { token: P.acct.token, name: b.dataset.no, decline: true }).catch(() => {}); friendsScr(); }; });
+      document.querySelectorAll("#xbody [data-cx]").forEach((b) => { b.onclick = async () => { await api("/api/friend", { token: P.acct.token, name: b.dataset.cx, remove: true }).catch(() => {}); friendsScr(); }; });
       document.querySelectorAll("#xbody [data-j]").forEach((b) => { b.onclick = () => connect(b.dataset.j, false); });
       document.querySelectorAll("#xbody [data-r]").forEach((b) => { b.onclick = async () => { await api("/api/friend", { token: P.acct.token, name: b.dataset.r, remove: true }).catch(() => {}); friendsScr(); }; });
       $("#oBk").onclick = onlineHub;
@@ -1736,7 +1743,7 @@
       $("#auGo").disabled = true; $("#auGo").textContent = "⏳ ثواني...";
       try {
         const r = await api(reg ? "/api/register" : "/api/login", { name: n, pw, avatar: P.avatar });
-        P.acct = { token: r.token, name: r.name, avatar: r.avatar || P.avatar }; P.name = r.name; $("#nameIn").value = r.name; save(); drawProf(); startPing(); el.style.display = "none"; tryPending(); sndLevel(); toast("✅ أهلاً يا " + r.name); showAnn(r.announce); if (r.recovery) window.__showRecovery(r.recovery); else pullNews();
+        P.acct = { token: r.token, name: r.name, dname: r.dname && r.dname !== r.name ? r.dname : "", avatar: r.avatar || P.avatar }; P.name = r.name; $("#nameIn").value = r.name; save(); drawProf(); startPing(); el.style.display = "none"; tryPending(); sndLevel(); toast("✅ أهلاً يا " + r.name); showAnn(r.announce); if (r.recovery) window.__showRecovery(r.recovery); else pullNews();
       } catch (e) { $("#auGo").disabled = false; $("#auGo").textContent = reg ? "🚀 إنشاء الحساب" : "▶️ دخول"; E(e.message || "حصلت مشكلة"); }
     };
     if ($("#auFg")) $("#auFg").onclick = () => window.__recover(); $("#auTerms").onclick = (e) => { e.preventDefault(); showTerms(); }; $("#auGo").onclick = go; el.querySelectorAll("input").forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }));
@@ -1759,7 +1766,7 @@
     const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:16px";
     d.innerHTML = '<div class="card" style="max-width:380px;width:100%"><div class="big-t">🆘 استرجاع الحساب</div><div class="status">اكتب اسمك وكود الاسترجاع اللي خدته وقت التسجيل وكلمة سر جديدة.</div><input id="rcn" placeholder="اسم المستخدم" autocomplete="username" style="width:100%;margin:5px 0"><input id="rcc" placeholder="كود الاسترجاع XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" style="width:100%;margin:5px 0;direction:ltr"><input id="rcp" type="password" placeholder="كلمة السر الجديدة (٨ على الأقل، حروف وأرقام)" autocomplete="new-password" style="width:100%;margin:5px 0"><div class="status" id="rce" style="color:#ff8aa5"></div><div class="status">ماعندكش الكود؟ كلم الأدمن وهيتأكد إنك صاحب الحساب.</div><div class="row"><button class="btn" id="rcg">استرجع</button><button class="btn ghost" id="rcx">إلغاء</button></div></div>';
     document.body.appendChild(d); $("#rcx").onclick = () => d.remove();
-    $("#rcg").onclick = () => { $("#rce").textContent = ""; api("/api/recover", { name: $("#rcn").value.trim(), code: $("#rcc").value, npw: $("#rcp").value }).then((r) => { d.remove(); if (r.banned) { showAuth(r.error); if (r.recovery) window.__showRecovery(r.recovery); return; } P.acct = { token: r.token, name: r.name, avatar: r.avatar || P.avatar }; P.name = r.name; try { $("#nameIn").value = r.name; } catch (e) {} save(); drawProf(); startPing(); const el = $("#auth"); if (el) el.style.display = "none"; toast("✅ رجع حسابك"); if (r.recovery) window.__showRecovery(r.recovery); }).catch((e) => { $("#rce").textContent = e.message || "حصلت مشكلة"; }); };
+    $("#rcg").onclick = () => { $("#rce").textContent = ""; api("/api/recover", { name: $("#rcn").value.trim(), code: $("#rcc").value, npw: $("#rcp").value }).then((r) => { d.remove(); if (r.banned) { showAuth(r.error); if (r.recovery) window.__showRecovery(r.recovery); return; } P.acct = { token: r.token, name: r.name, dname: r.dname && r.dname !== r.name ? r.dname : "", avatar: r.avatar || P.avatar }; P.name = r.name; try { $("#nameIn").value = r.name; } catch (e) {} save(); drawProf(); startPing(); const el = $("#auth"); if (el) el.style.display = "none"; toast("✅ رجع حسابك"); if (r.recovery) window.__showRecovery(r.recovery); }).catch((e) => { $("#rce").textContent = e.message || "حصلت مشكلة"; }); };
   };
   window.__chgPw = () => {
     if (!P.acct) return; const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;padding:16px";
@@ -1769,7 +1776,7 @@
   };
   window.__logoutAll = () => { if (!P.acct) return; api("/api/logoutall", { token: P.acct.token }).then((r) => { if (r.token) { P.acct.token = r.token; save(); } toast("✅ خرجنا كل الأجهزة التانية"); }).catch((e) => toast(e.message || "حصلت مشكلة")); };
   if (P.srv && !P.acct) { setTimeout(() => showAuth(), FAST ? 0 : 1500); pullNews(); }
-  else if (P.acct) { fetch(srvHttp() + "/api/announce").then((r) => r.json()).then((r) => { showAnn(r.announce); checkSrv(r); }).catch(() => {}); pullNews(); }
+  else if (P.acct) { fetch(srvHttp() + "/api/announce").then((r) => r.json()).then((r) => { P.contact = r.contact || ""; showAnn(r.announce); checkSrv(r); }).catch(() => {}); pullNews(); }
   /* ---- مقدمة سينمائية ---- */
   if (!FAST) {
     const it = document.createElement("div"); it.id = "intro";
