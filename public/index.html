@@ -322,6 +322,9 @@
 #psheet .sh{width:100%;max-width:520px;background:#1a1030;border-radius:22px 22px 0 0;padding:16px;border:1px solid rgba(255,255,255,.14)}
 #psheet .sh button{display:block;width:100%;margin:6px 0}
 .lbtabs{display:flex;gap:8px;margin-bottom:8px}.lbtabs .chip{flex:1;text-align:center}
+  .av.up{border:2px dashed rgba(var(--rgb),.75);background:rgba(var(--rgb),.14);position:relative;overflow:visible}
+  .av.up .cap{font-size:9px;font-weight:800;opacity:.9;line-height:1.1;margin-top:1px}
+  .av.up .cb{position:absolute;bottom:-6px;left:-6px;background:linear-gradient(135deg,var(--pink),var(--rgb2));border-radius:99px;font-size:11px;padding:3px 6px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
 </style>
 <div id="splash"><div class="sp-logo">زغروطة</div><div class="sp-e">🎉</div><div class="sp-bar"><i></i></div></div>
 <div id="app" dir="rtl">
@@ -1524,7 +1527,7 @@
     };
     document.body.appendChild(inp); inp.click(); setTimeout(() => inp.remove(), 60000);
   }
-  function buildAv() { avGrid.innerHTML = ""; const upB = document.createElement("button"); upB.type = "button"; upB.title = "صورة من الموبايل"; upB.className = "av" + (P.acct && P.acct.pic ? " on" : ""); if (P.acct && P.acct.pic) { const im = new Image(); im.alt = ""; im.src = PIC(P.acct.name); im.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:12px"; upB.appendChild(im); } else { upB.textContent = "🖼️"; upB.style.fontSize = "18px"; } upB.onclick = pickPic; avGrid.appendChild(upB); AVATARS.concat(Object.keys(P.own).filter((k) => AV_OWN(k))).forEach((a) => { const b = document.createElement("button"); b.className = "av" + (a === P.avatar ? " on" : ""); b.textContent = a; b.type = "button"; b.onclick = () => { P.avatar = a; if (P.acct && P.acct.pic) { P.acct.pic = 0; api("/api/pic", { token: P.acct.token, pic: "" }).catch(() => {}); } save(); drawProf(); audio(); sndPop(); avGrid.querySelectorAll(".av").forEach((x) => x.classList.toggle("on", x.textContent === a)); }; avGrid.appendChild(b); }); }
+  function buildAv() { avGrid.innerHTML = ""; const upB = document.createElement("button"); upB.type = "button"; upB.title = "صورة من الموبايل"; upB.className = "av up" + (P.acct && P.acct.pic ? " on" : ""); if (P.acct && P.acct.pic) { const im = new Image(); im.alt = ""; im.src = PIC(P.acct.name); im.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:12px"; upB.appendChild(im); const cb = document.createElement("span"); cb.className = "cb"; cb.textContent = "📷"; upB.appendChild(cb); } else { upB.innerHTML = "<div><div style=\"font-size:20px\">📷</div><div class=\"cap\">صورة من<br>موبايلك</div></div>"; } upB.onclick = pickPic; avGrid.appendChild(upB); AVATARS.concat(Object.keys(P.own).filter((k) => AV_OWN(k))).forEach((a) => { const b = document.createElement("button"); b.className = "av" + (a === P.avatar ? " on" : ""); b.textContent = a; b.type = "button"; b.onclick = () => { P.avatar = a; if (P.acct && P.acct.pic) { P.acct.pic = 0; api("/api/pic", { token: P.acct.token, pic: "" }).catch(() => {}); } save(); drawProf(); audio(); sndPop(); avGrid.querySelectorAll(".av").forEach((x) => x.classList.toggle("on", x.textContent === a)); }; avGrid.appendChild(b); }); }
   const AV_OWN = (k) => SHOP_AV.some((s) => s[0] === k);
   function X(title, html) { stopG(); $("#xtitle").textContent = title; $("#xbody").innerHTML = html; show("s-x"); }
   function shop() {
@@ -1753,14 +1756,13 @@
     $("#warnOk").onclick = () => { api("/api/warnack", { token: P.acct.token, id: w.id }).catch(() => {}); d.remove(); showWarns(ws.slice(1)); };
   }
   function updNotifBadge(n) { const bd = $("#notifBd"); if (!bd) return; if (n > 0) { bd.style.display = ""; bd.textContent = n > 9 ? "+9" : String(n); } else bd.style.display = "none"; }
+  const NICON = { report: "🚩", chal: "🎯", warn: "🚨" };
+  const ndate = (at) => new Date(at).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   function openNotifs() {
     if (!P.acct) return toast("سجّل دخولك الأول عشان تشوف إشعاراتك 🔒");
-    if ($("#notifBox")) return;
     const rows = P.notifs || [];
-    const d = document.createElement("div"); d.id = "notifBox";
-    d.innerHTML = '<div class="ann"><div class="big-t">🔔 الإشعارات</div><div class="annt" style="text-align:start;max-height:50vh;overflow:auto">' + (rows.length ? rows.map((x) => '<div style="padding:7px 0;border-bottom:1px solid rgba(255,255,255,.08)">' + esc(x.text) + '<div style="opacity:.55;font-size:12px;margin-top:2px">' + new Date(x.at).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + "</div></div>").join("") : "مفيش إشعارات لسه 🎉") + '</div><button class="btn" id="notifOk">تمام 👍</button></div>';
-    document.body.appendChild(d);
-    $("#notifOk").onclick = () => d.remove();
+    X("🔔 الإشعارات", rows.length ? rows.map((x, i) => { const t = String(x.text || ""); const short = t.length > 70 ? t.slice(0, 70) + "…" : t; return '<div class="card" data-ni="' + i + '" style="cursor:pointer"><div style="display:flex;gap:10px;align-items:flex-start"><div style="font-size:22px">' + (NICON[x.kind] || "🔔") + '</div><div style="flex:1"><div style="font-weight:800">' + esc(short) + '</div><div class="mut" style="font-size:12px;margin-top:3px">' + ndate(x.at) + '</div><div style="color:var(--pink);font-weight:800;font-size:13px;margin-top:6px">اضغط للمزيد 👈</div></div></div></div>'; }).join("") : '<div class="card status" style="padding:34px 16px;font-size:16px">لا يوجد إشعارات الآن</div>');
+    document.querySelectorAll("#xbody [data-ni]").forEach((b) => { b.onclick = () => { audio(); const x = (P.notifs || [])[+b.dataset.ni]; if (!x) return; X((NICON[x.kind] || "🔔") + " تفاصيل الإشعار", '<div class="card"><div style="font-weight:800;line-height:1.9">' + esc(String(x.text || "")) + '</div><div class="mut" style="font-size:12px;margin-top:8px">' + ndate(x.at) + '</div></div><button class="btn ghost" id="nBk">⬅️ كل الإشعارات</button>'); $("#nBk").onclick = () => { audio(); openNotifs(); }; }; });
     api("/api/notifs/seen", { token: P.acct.token }).catch(() => {});
     updNotifBadge(0);
   }
