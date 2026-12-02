@@ -81,9 +81,11 @@
   .codebox .code{font-size:52px;font-weight:900;letter-spacing:14px;direction:ltr;line-height:1.15;
     background:linear-gradient(120deg,#fff,#ffd166);-webkit-background-clip:text;background-clip:text;color:transparent}
   .players{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-  .pchip{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:16px;padding:10px 12px;min-width:0}
+  .pchip{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:16px;padding:12px 14px;min-width:0}
   .pchip .em{font-size:24px}
-  .pchip .nm{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pchip .nm{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%}
+  .rrow>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .avimg{width:1.3em;height:1.3em;border-radius:50%;object-fit:cover;vertical-align:-.3em;background:#2a0f55;display:inline-block}
   .pchip .sub{font-size:11px;color:var(--muted);font-weight:700}
   .pchip.you{border-color:rgba(var(--rgb),.55);background:rgba(var(--rgb),.12)}
   .pchip.off{opacity:.45}
@@ -123,7 +125,7 @@
   .waiting .big{font-size:30px;font-weight:900}
 
   .scorestrip{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
-  .smini{flex:0 0 auto;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:800;white-space:nowrap}
+  .smini{flex:0 0 auto;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}
   .smini b{color:var(--amber)}
 
   .reacts{display:flex;gap:8px;justify-content:center;margin-top:auto;padding-top:6px}
@@ -132,7 +134,7 @@
 
   /* ---------- النهاية ---------- */
   .podium{display:flex;align-items:flex-end;justify-content:center;gap:10px;min-height:210px;margin-top:8px}
-  .pod{display:flex;flex-direction:column;align-items:center;gap:6px;flex:1;max-width:110px}
+  .pod{display:flex;flex-direction:column;align-items:center;gap:6px;flex:1;max-width:120px}
   .pod .em{font-size:34px}
   .pod .nm{font-size:13px;font-weight:800;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pod .bar{border-radius:14px 14px 0 0;width:100%;display:grid;place-items:center;font-weight:900;font-size:18px;padding:8px 0}
@@ -153,7 +155,7 @@
   .foot{text-align:center;color:#6f6688;font-size:11px;font-weight:700;margin-top:auto;padding-top:14px}
 
   .hotbuzz{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0}
-  .hb{border:0;border-radius:20px;padding:22px 8px;color:#fff;font-family:inherit;font-size:20px;font-weight:900;cursor:pointer;background:radial-gradient(circle at 35% 30%,var(--pinkL),var(--pink) 55%,var(--pinkD));box-shadow:0 0 28px rgba(var(--rgb),.45)}
+  .hb{border:0;border-radius:20px;padding:22px 10px;color:#fff;font-family:inherit;font-size:17px;font-weight:900;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;background:radial-gradient(circle at 35% 30%,var(--pinkL),var(--pink) 55%,var(--pinkD));box-shadow:0 0 28px rgba(var(--rgb),.45)}
   .hb:active{transform:scale(.95)}
   .hb[disabled]{background:#2b2740;box-shadow:none;color:#8f88a8}
   body[data-theme="ocean"]{--pink:#06b6d4;--pinkL:#67e8f9;--pinkD:#0e7490;--purple:#2563eb;--rgb:6,182,212;--rgb2:37,99,235;--bg:#040d1c}
@@ -325,7 +327,7 @@
 <div id="app" dir="rtl">
 
   <section id="s-home" class="screen on">
-    <div class="topicons"><button class="ico" id="musicBtn">🎵</button><button class="ico" id="setBtn">⚙️</button></div>
+    <div class="topicons"><button class="ico" id="notifBtn" style="position:relative">🔔<span class="badge" id="notifBd" style="display:none;position:absolute;top:-6px;left:-6px;font-size:10px;padding:2px 6px"></span></button><button class="ico" id="musicBtn">🎵</button><button class="ico" id="setBtn">⚙️</button></div>
     <div class="brand">
       <div class="logo">زغروطة <span class="e">🎉</span></div>
       <div class="tag">ألعاب جماعية بالمصري — بتلعبها لوحدك أو مع صحابك</div>
@@ -440,6 +442,9 @@
   const AVATARS = ["😎","🦁","🐺","🦊","🐼","🐸","👽","🤖","🐙","🦄","🐲","🎃","🧃","🥷","👑","🔥","⚡","🎯"];
   const AR = ["٠","١","٢","٣","٤","٥","٦","٧","٨","٩"];
   const arNum = (n) => String(n).split("").map((d) => AR[+d] || d).join("");
+  const PIC = (un) => srvHttp() + "/api/pic?name=" + encodeURIComponent(un || "");
+  const avh = (avatar, pic, uname) => pic ? '<img class="avimg" loading="lazy" alt="" src="' + PIC(uname) + '">' : esc(avatar || "😎");
+  const wsb = (n) => (n | 0) >= 3 ? ' <span style="color:#ffb74d;font-weight:900;font-size:.9em">🔥' + arNum(n) + "</span>" : "";
   const shuffle = (a) => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
   const rint = (n) => Math.floor(Math.random() * n);
   const dayNum = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
@@ -621,7 +626,7 @@
   function drawProf() {
     const L = lvl(P.xp), a = lvXp(L), b = lvXp(L + 1), pct = ((P.xp - a) / (b - a)) * 100;
     const el = $("#homeProf"); if (!el) return;
-    el.innerHTML = '<div class="big">' + esc(P.avatar) + '</div><div class="info"><div class="nm">' + esc(P.name || "لاعب جديد") + '</div><div class="ttl">' + esc(P.title) + ' • مستوى ' + arNum(L) + '</div>' +
+    el.innerHTML = '<div class="big">' + avh(P.avatar, P.acct && P.acct.pic, P.acct && P.acct.name) + '</div><div class="info"><div class="nm">' + esc(P.name || "لاعب جديد") + '</div><div class="ttl">' + esc(P.title) + ' • مستوى ' + arNum(L) + '</div>' +
       bar(pct) + '<div class="xpt"><span>' + arNum(P.xp) + ' XP</span><span>الجاي: ' + arNum(b) + '</span></div></div><div class="streak">🔥 ' + arNum(P.streak) + '</div>';
     const f = $("#homeFoot"); if (f) f.textContent = (P.kids ? "👶 وضع الأطفال شغال • " : "") + "زغروطة • " + arNum(BANK.length) + " سؤال • من غير نت بعد التحميل";
   }
@@ -789,7 +794,7 @@
   AVATARS.forEach((a) => {
     const b = document.createElement("button");
     b.className = "av" + (a === P.avatar ? " on" : ""); b.textContent = a; b.type = "button";
-    b.onclick = () => { P.avatar = a; save(); drawProf(); audio(); sndPop(); avGrid.querySelectorAll(".av").forEach((x) => x.classList.toggle("on", x.textContent === a)); };
+    b.onclick = () => { P.avatar = a; if (P.acct && P.acct.pic) { P.acct.pic = 0; api("/api/pic", { token: P.acct.token, pic: "" }).catch(() => {}); } save(); drawProf(); audio(); sndPop(); avGrid.querySelectorAll(".av").forEach((x) => x.classList.toggle("on", x.textContent === a)); };
     avGrid.appendChild(b);
   });
   $("#nameIn").value = P.name || "";
@@ -807,6 +812,7 @@
   $("#profBtn").onclick = () => { started(); drawProfile(); show("s-prof"); };
   $("#setBtn").onclick = () => { started(); drawSettings(); show("s-set"); };
   $("#musicBtn").onclick = () => { audio(); P.music = !P.music; save(); applyTheme(); if (P.music) Music.on(); else Music.off(); };
+  $("#notifBtn").onclick = () => { audio(); openNotifs(); };
   document.querySelectorAll("[data-go]").forEach((b) => { b.onclick = () => { stopG(); if (b.dataset.go === "s-home") drawProf(); show(b.dataset.go); }; });
 
   /* ---------- اللوبي ---------- */
@@ -832,7 +838,7 @@
     s.players.forEach((p) => {
       const d = document.createElement("div");
       d.className = "pchip" + (p.isYou ? " you" : "");
-      d.innerHTML = '<span class="em' + (p.lv >= 10 ? " fr3" : p.lv >= 6 ? " fr2" : p.lv >= 3 ? " fr1" : "") + '">' + esc(p.avatar) + '</span><span style="min-width:0"><span class="nm">' + esc(p.name) + (p.isYou ? " (إنت)" : "") + '</span><div class="sub">' + (p.isHost ? '<span class="badge">هوست</span> ' : "") + (p.lv ? '<span class="lvb">⭐' + arNum(p.lv) + "</span> " : "") + (p.bot ? "🤖 بوت" : "") + "</div></span>" + (s.online && !p.isYou && !p.bot ? '<button class="pdots">⋯</button>' : "");
+      d.innerHTML = '<span class="em' + (p.lv >= 10 ? " fr3" : p.lv >= 6 ? " fr2" : p.lv >= 3 ? " fr1" : "") + '">' + avh(p.avatar, p.pic, p.uname) + '</span><span style="min-width:0"><span class="nm">' + esc(p.name) + wsb(p.ws) + (p.isYou ? " (إنت)" : "") + '</span><div class="sub">' + (p.isHost ? '<span class="badge">هوست</span> ' : "") + (p.lv ? '<span class="lvb">⭐' + arNum(p.lv) + "</span> " : "") + (p.bot ? "🤖 بوت" : "") + "</div></span>" + (s.online && !p.isYou && !p.bot ? '<button class="pdots">⋯</button>' : "");
       const pd = d.querySelector(".pdots"); if (pd) { pd.onclick = () => window.__pSheet && window.__pSheet(p, s); d.style.cursor = "pointer"; d.onclick = (ev) => { if (ev.target !== pd && window.__pSheet) window.__pSheet(p, s); }; }
       wrap.appendChild(d);
     });
@@ -882,7 +888,7 @@
       area.innerHTML = (locked
         ? '<div class="waiting"><div class="big">🔒</div><div class="status">جاوبت غلط في السؤال ده، استنى السؤال الجاي</div></div>'
         : (s.hot
-          ? '<div class="hotbuzz">' + s.players.filter((p) => !p.bot).map((p) => '<button class="hb" data-t="' + esc(p.token) + '"' + (p.lockedOut ? " disabled" : "") + ">" + esc(p.avatar) + " " + esc(p.name) + (p.lockedOut ? " 🔒" : "") + "</button>").join("") + "</div>"
+          ? '<div class="hotbuzz">' + s.players.filter((p) => !p.bot).map((p) => '<button class="hb" data-t="' + esc(p.token) + '"' + (p.lockedOut ? " disabled" : "") + ">" + avh(p.avatar, p.pic, p.uname) + " " + esc(p.name) + wsb(p.ws) + (p.lockedOut ? " 🔒" : "") + "</button>").join("") + "</div>"
           : '<button class="buzzer" id="buzzBtn">بَزّ!</button>')) +
         '<div class="status" id="pstat">' + (locked ? "" : "اللي يعرف الإجابة يبزّ الأول 🚨") + "</div>";
       const b = $("#buzzBtn");
@@ -917,8 +923,8 @@
       const r = s.reveal;
       let html = '<div class="status">الإجابة الصح: <span class="hl">' + esc(r.answerText) + "</span></div>";
       if (r.note) html += '<div class="mn">' + esc(r.note) + "</div>";
-      if (r.results) html += r.results.map((x, i) => '<div class="rrow ' + (x.ok ? "ok" : "no") + '" style="animation-delay:' + (i * 0.08) + 's"><span>' + esc(x.avatar) + " " + esc(x.name) + (x.first ? " ⚡" : "") + "</span><span>" + (x.ok ? "✅ +" + arNum(x.points) : x.none ? "⏱️ ما جاوبش" : "❌") + "</span></div>").join("");
-      if (r.chosen && r.chosen.correct) html += '<div class="status">✅ ' + esc(r.chosen.name) + " خد <b>" + arNum(r.chosen.points) + "</b> نقطة</div>";
+      if (r.results) html += r.results.map((x, i) => '<div class="rrow ' + (x.ok ? "ok" : "no") + '" style="animation-delay:' + (i * 0.08) + 's"><span>' + avh(x.avatar, x.pic, x.uname) + " " + esc(x.name) + (x.first ? " ⚡" : "") + "</span><span>" + (x.ok ? "✅ +" + arNum(x.points) : x.none ? "⏱️ ما جاوبش" : "❌") + "</span></div>").join("");
+      if (r.chosen && r.chosen.correct) html += '<div class="status">✅ ' + avh(r.chosen.avatar, r.chosen.pic, r.chosen.uname) + " " + esc(r.chosen.name) + " خد <b>" + arNum(r.chosen.points) + "</b> نقطة</div>";
       html += '<div class="opts" id="opts"></div>';
       area.innerHTML = html;
       const wrap = $("#opts");
@@ -935,12 +941,13 @@
     const list = s.final || [];
     const [p1, p2, p3] = list;
     const pod = (p, cls, medal) => p
-      ? '<div class="pod ' + cls + '"><div class="em' + (p.lv >= 10 ? " fr3" : p.lv >= 6 ? " fr2" : p.lv >= 3 ? " fr1" : "") + '">' + esc(p.avatar) + '</div><div class="nm">' + esc(p.name) + '</div><div class="bar">' + medal + '</div><div class="sc">' + arNum(p.score) + " نقطة</div></div>"
+      ? '<div class="pod ' + cls + '"><div class="em' + (p.lv >= 10 ? " fr3" : p.lv >= 6 ? " fr2" : p.lv >= 3 ? " fr1" : "") + '">' + avh(p.avatar, p.pic, p.uname) + '</div><div class="nm">' + esc(p.name) + wsb(p.ws) + '</div><div class="bar">' + medal + '</div><div class="sc">' + arNum(p.score) + " نقطة</div></div>"
       : '<div class="pod ' + cls + '"><div class="bar" style="height:40px"></div></div>';
     $("#podium").innerHTML = pod(p2, "p2", "🥈") + pod(p1, "p1", "🥇") + pod(p3, "p3", "🥉");
-    $("#finalList").innerHTML = list.map((p, i) => arNum(i + 1) + ". " + esc(p.avatar) + " " + esc(p.name) + " — <b>" + arNum(p.score) + "</b> نقطة").join("<br>");
+    $("#finalList").innerHTML = list.map((p, i) => arNum(i + 1) + ". " + avh(p.avatar, p.pic, p.uname) + " " + esc(p.name) + wsb(p.ws) + " — <b>" + arNum(p.score) + "</b> نقطة").join("<br>");
     $("#againBtn").style.display = ""; $("#againBtn").textContent = s.online ? "🔁 العب تاني / غيّر الإعدادات" : "🔁 العب تاني";
     { let rb = $("#rematchBtn"); if (!rb) { rb = document.createElement("button"); rb.id = "rematchBtn"; rb.className = "btn"; rb.textContent = "⚡ ريماتش: نفس اللاعبين دلوقتي"; rb.onclick = () => { audio(); socket.emit("rematch"); }; $("#againBtn").parentNode.insertBefore(rb, $("#againBtn")); } rb.style.display = s.online && s.you.isHost ? "" : "none"; }
+    { let vb = $("#voteBtn"); if (!vb) { vb = document.createElement("button"); vb.id = "voteBtn"; vb.className = "btn ghost"; vb.onclick = () => { audio(); socket.emit("revote"); }; $("#againBtn").parentNode.insertBefore(vb, $("#againBtn")); } vb.style.display = s.online && !s.you.isHost ? "" : "none"; vb.disabled = !!s.voted; vb.textContent = (s.voted ? "✅ صوّتت" : "🔁 صوّت عشان تعيدوا") + " (" + arNum(s.votes | 0) + "/" + arNum(s.needV | 0) + ")"; }
     if (lastPhase !== "final") {
       const won = s.players.length > 1 && s.you.score > 0 && p1 && s.you.score >= p1.score;
       P.games++; if (won) P.wins++; P.correct += s.you.correct; if (P.kids) P.st.kidsGames++;
@@ -957,7 +964,7 @@
     if (s.phase === "lobby") { show("s-lobby"); renderLobby(s); }
     else if (s.phase === "final") { show("s-final"); renderFinal(s); }
     else { show("s-play"); renderPlay(s); }
-    $("#scores").innerHTML = s.players.map((p) => '<span class="smini">' + esc(p.avatar) + " " + esc(p.name) + " <b" + (prevSc[p.token] != null && p.score > prevSc[p.token] ? ' class="pump"' : "") + ">" + arNum(p.score) + "</b></span>").join("");
+    $("#scores").innerHTML = s.players.map((p) => '<span class="smini">' + avh(p.avatar, p.pic, p.uname) + " " + esc(p.name) + " <b" + (prevSc[p.token] != null && p.score > prevSc[p.token] ? ' class="pump"' : "") + ">" + arNum(p.score) + "</b></span>").join("");
     prevSc = {}; s.players.forEach((p) => { prevSc[p.token] = p.score; });
     Music.scene(s.phase === "lobby" ? "lobby" : s.phase === "final" ? "final" : "play");
     if (s.q && qKey !== s.q.index + ":" + s.q.text) { qKey = s.q.index + ":" + s.q.text; const qc = $("#qcard"); qc.classList.remove("slide"); void qc.offsetWidth; qc.classList.add("slide"); if (s.q.index === 1 && lastPhase !== "question" && lastPhase !== "answering" && lastPhase !== "reveal") countdown(); else sndWhoosh(); }
@@ -1271,7 +1278,7 @@
   function drawProfile() {
     const L = lvl(P.xp), acc = P.games ? "" : "";
     const own = BADGES.filter((b) => P.badges[b.id]).length;
-    $("#profBody").innerHTML = '<div class="card prof"><div class="big">' + esc(P.avatar) + '</div><div class="info"><div class="nm">' + esc(P.name || "لاعب جديد") + '</div><div class="ttl">' + esc(P.title) + " • مستوى " + arNum(L) + '</div><div class="xpt"><span>' + arNum(P.xp) + " XP</span><span>🔥 " + arNum(P.streak) + " يوم</span></div></div></div>" +
+    $("#profBody").innerHTML = '<div class="card prof"><div class="big">' + avh(P.avatar, P.acct && P.acct.pic, P.acct && P.acct.name) + '</div><div class="info"><div class="nm">' + esc(P.name || "لاعب جديد") + '</div><div class="ttl">' + esc(P.title) + " • مستوى " + arNum(L) + '</div><div class="xpt"><span>' + arNum(P.xp) + " XP</span><span>🔥 " + arNum(P.streak) + " يوم</span></div></div></div>" +
       '<div class="card"><div class="label">لقبك (بيتفتح بالشارات)</div><div class="chips">' + TITLES.map((t) => { const ok = !t.b || P.badges[t.b]; return '<button class="chip' + (P.title === t.t ? " on" : "") + '"' + (ok ? "" : " disabled style=\"opacity:.35\"") + ' data-t="' + esc(t.t) + '">' + (ok ? "" : "🔒 ") + esc(t.t) + "</button>"; }).join("") + "</div></div>" +
       '<div class="card"><div class="label">إحصائياتي</div>' +
       [["جولات اتلعبت", P.games], ["فوز", P.wins], ["إجابات صح", P.correct], ["أطول ستريك", P.bestStreak + " يوم"], ["أعلى سلسلة أعلى/أقل", P.st.hilo], ["أعلى مستوى ذاكرة", P.st.memory], ["كشف جواسيس", P.st.spyWins], ["أكواد اتكسرت", P.st.codeWins], ["أمثال (أحسن نتيجة)", P.st.provBest + "/١٠"], ["إيموجي (أحسن نتيجة)", P.st.emojiBest + "/١٠"]].map((r) => '<div class="stat"><span>' + r[0] + "</span><b>" + (typeof r[1] === "number" ? arNum(r[1]) : String(r[1]).replace(/[0-9]/g, (d) => AR[+d])) + "</b></div>").join("") + "</div>" +
@@ -1500,14 +1507,31 @@
   P.coins = P.coins || 0; P.own = P.own || {}; P.frame = P.frame || ""; P.custom = P.custom || []; P.board = P.board || [];
   P.custom.forEach((q) => BANK.push(q));
   function applyFrame() { document.body.setAttribute("data-frame", P.frame || ""); }
-  function buildAv() { avGrid.innerHTML = ""; AVATARS.concat(Object.keys(P.own).filter((k) => AV_OWN(k))).forEach((a) => { const b = document.createElement("button"); b.className = "av" + (a === P.avatar ? " on" : ""); b.textContent = a; b.type = "button"; b.onclick = () => { P.avatar = a; save(); drawProf(); audio(); sndPop(); avGrid.querySelectorAll(".av").forEach((x) => x.classList.toggle("on", x.textContent === a)); }; avGrid.appendChild(b); }); }
+  function pickPic() {
+    if (!P.acct) return toast("سجّل دخولك الأول عشان ترفع صورة 🔒");
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.style.display = "none";
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => { const img = new Image(); img.onload = () => {
+        const side = Math.min(img.width, img.height), sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+        const cv = document.createElement("canvas"); cv.width = 96; cv.height = 96; cv.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, 96, 96);
+        const url = cv.toDataURL("image/jpeg", 0.82);
+        if (url.length > 40000) return toast("الصورة كبيرة أوي. جرّب صورة تانية");
+        api("/api/pic", { token: P.acct.token, pic: url }).then(() => { P.acct.pic = 1; save(); buildAv(); drawProf(); toast("✅ صورتك اتحطت"); }).catch((e) => err(e));
+      }; img.onerror = () => toast("مش قادر أقرا الصورة دي"); img.src = rd.result; };
+      rd.readAsDataURL(f);
+    };
+    document.body.appendChild(inp); inp.click(); setTimeout(() => inp.remove(), 60000);
+  }
+  function buildAv() { avGrid.innerHTML = ""; const upB = document.createElement("button"); upB.type = "button"; upB.title = "صورة من الموبايل"; upB.className = "av" + (P.acct && P.acct.pic ? " on" : ""); if (P.acct && P.acct.pic) { const im = new Image(); im.alt = ""; im.src = PIC(P.acct.name); im.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:12px"; upB.appendChild(im); } else { upB.textContent = "🖼️"; upB.style.fontSize = "18px"; } upB.onclick = pickPic; avGrid.appendChild(upB); AVATARS.concat(Object.keys(P.own).filter((k) => AV_OWN(k))).forEach((a) => { const b = document.createElement("button"); b.className = "av" + (a === P.avatar ? " on" : ""); b.textContent = a; b.type = "button"; b.onclick = () => { P.avatar = a; if (P.acct && P.acct.pic) { P.acct.pic = 0; api("/api/pic", { token: P.acct.token, pic: "" }).catch(() => {}); } save(); drawProf(); audio(); sndPop(); avGrid.querySelectorAll(".av").forEach((x) => x.classList.toggle("on", x.textContent === a)); }; avGrid.appendChild(b); }); }
   const AV_OWN = (k) => SHOP_AV.some((s) => s[0] === k);
   function X(title, html) { stopG(); $("#xtitle").textContent = title; $("#xbody").innerHTML = html; show("s-x"); }
   function shop() {
     X("🛒 المتجر", '<div class="card" style="text-align:center"><div class="big-t">🪙 ' + arNum(P.coins) + '</div><div class="status">بتكسب عملات من كل لعبة تلعبها</div></div>' +
       '<div class="card"><div class="label">أفاتارات</div><div class="shopg">' + SHOP_AV.map((s) => '<button class="shi" data-a="' + s[0] + '"><div style="font-size:30px">' + s[0] + "</div><div class=\"hd\">" + (P.own[s[0]] ? (P.avatar === s[0] ? "✅ مستخدم" : "ملكك") : "🪙 " + arNum(s[1])) + "</div></button>").join("") + '</div></div>' +
       '<div class="card"><div class="label">إطارات للصورة</div>' + SHOP_FR.map((f) => '<button class="btn ghost" data-f="' + f[0] + '">' + f[1] + " — " + (P.own["f" + f[0]] ? (P.frame === f[0] ? "✅ مستخدم" : "ملكك") : "🪙 " + arNum(f[2])) + "</button>").join("") + (P.frame ? '<button class="btn ghost" data-f="">❎ شيل الإطار</button>' : "") + "</div>");
-    document.querySelectorAll("#xbody [data-a]").forEach((b) => { b.onclick = () => { const s = SHOP_AV.find((x) => x[0] === b.dataset.a); if (!P.own[s[0]]) { if (P.coins < s[1]) return toast("محتاج عملات أكتر 🪙"); P.coins -= s[1]; P.own[s[0]] = 1; sndBadge(); } P.avatar = s[0]; save(); buildAv(); drawProf(); shop(); }; });
+    document.querySelectorAll("#xbody [data-a]").forEach((b) => { b.onclick = () => { const s = SHOP_AV.find((x) => x[0] === b.dataset.a); if (!P.own[s[0]]) { if (P.coins < s[1]) return toast("محتاج عملات أكتر 🪙"); P.coins -= s[1]; P.own[s[0]] = 1; sndBadge(); } P.avatar = s[0]; if (P.acct && P.acct.pic) { P.acct.pic = 0; api("/api/pic", { token: P.acct.token, pic: "" }).catch(() => {}); } save(); buildAv(); drawProf(); shop(); }; });
     document.querySelectorAll("#xbody [data-f]").forEach((b) => { b.onclick = () => { const k = b.dataset.f; if (k) { const f = SHOP_FR.find((x) => x[0] === k); if (!P.own["f" + k]) { if (P.coins < f[2]) return toast("محتاج عملات أكتر 🪙"); P.coins -= f[2]; P.own["f" + k] = 1; sndBadge(); } } P.frame = k; save(); applyFrame(); shop(); }; });
   }
   function boardScr() {
@@ -1538,7 +1562,7 @@
   const normUrl = (u) => { u = (u || "").trim().replace(/\s+/g, ""); if (!u) return ""; if (!/^https?:\/\//i.test(u)) u = "https://" + u; return u.replace(/\/+$/, ""); };
   function startPing() {
     clearInterval(pingIv); if (!P.srv || !P.acct) return;
-    const f = () => !P.acct ? clearInterval(pingIv) : api("/api/ping", { token: P.acct.token, room: onlCode }).then((r) => { P.friendsCache = r; if (r.me) P.acct.dname = r.me.dname || ""; if (r.contact !== undefined) P.contact = r.contact; if (r.requests) { const rn = r.requests.length; if (P._reqN != null && rn > P._reqN) { toast("📨 عندك طلب صداقة جديد"); sndPop(); } P._reqN = rn; } showAnn(r.announce); checkSrv(r); if (r.news) showNews(r.news); }).catch((e) => { if (/دخول|اتحظر|محظور/.test(e.message)) { P.acct = null; save(); clearInterval(pingIv); showAuth(e.message); } });
+    const f = () => !P.acct ? clearInterval(pingIv) : api("/api/ping", { token: P.acct.token, room: onlCode }).then((r) => { P.friendsCache = r; if (r.me) { P.acct.dname = r.me.dname || ""; P.acct.pic = r.me.pic ? 1 : 0; } if (r.contact !== undefined) P.contact = r.contact; if (r.requests) { const rn = r.requests.length; if (P._reqN != null && rn > P._reqN) { toast("📨 عندك طلب صداقة جديد"); sndPop(); } P._reqN = rn; } if (r.warns && r.warns.length) showWarns(r.warns); if (r.notifs) P.notifs = r.notifs; updNotifBadge(r.notifN | 0); showAnn(r.announce); checkSrv(r); if (r.news) showNews(r.news); }).catch((e) => { if (/دخول|اتحظر|محظور/.test(e.message)) { P.acct = null; save(); clearInterval(pingIv); showAuth(e.message); } });
     f(); pingIv = setInterval(f, 20000);
   }
   /* ---- اتصال الغرفة ---- */
@@ -1599,7 +1623,7 @@
   if ($("#qc")) { $("#qc").innerHTML = QUICK.map((t) => "<button>" + t + "</button>").join(""); $("#qc").querySelectorAll("button").forEach((b) => { b.onclick = () => { window.__onl("chat", { text: b.textContent }); }; }); }
   window.__pSheet = (p, s) => {
     const old = $("#psheet"); if (old) old.remove(); const d = document.createElement("div"); d.id = "psheet"; const pid = p.uname || p.name; const m = mutedL().includes(pid.toLowerCase());
-    d.innerHTML = '<div class="sh"><div class="big-t" style="text-align:center">' + esc(p.avatar) + " " + esc(p.name) + '</div><button class="btn ghost" data-a="add">➕ ضيف صاحب</button><button class="btn ghost" data-a="prof">👤 البروفايل</button><button class="btn ghost" data-a="mute">' + (m ? "🔊 فك الكتم عندي" : "🔇 اكتم شاته عندي") + '</button><button class="btn ghost" data-a="rep">🚩 بلّغ عن اللاعب</button>' + (s.you.isHost ? '<button class="btn ghost" data-a="kick">🚪 اطرده من الغرفة</button>' : "") + '<button class="btn ghost" data-a="x">إغلاق</button></div>';
+    d.innerHTML = '<div class="sh"><div class="big-t" style="text-align:center">' + avh(p.avatar, p.pic, p.uname) + " " + esc(p.name) + '</div><button class="btn ghost" data-a="add">➕ ضيف صاحب</button><button class="btn ghost" data-a="prof">👤 البروفايل</button><button class="btn ghost" data-a="mute">' + (m ? "🔊 فك الكتم عندي" : "🔇 اكتم شاته عندي") + '</button><button class="btn ghost" data-a="rep">🚩 بلّغ عن اللاعب</button>' + (s.you.isHost ? '<button class="btn ghost" data-a="kick">🚪 اطرده من الغرفة</button>' : "") + '<button class="btn ghost" data-a="x">إغلاق</button></div>';
     document.body.appendChild(d); d.onclick = (e) => { if (e.target === d) d.remove(); };
     d.querySelectorAll("[data-a]").forEach((b) => { b.onclick = async () => { const a = b.dataset.a; d.remove();
       if (a === "add") { if (!P.acct) { toast("سجّل دخول الأول"); return; } try { const rr = await api("/api/friend", { token: P.acct.token, name: pid }); toast(rr.mutual ? "✅ بقيتوا أصحاب 🎉" : "✅ اتبعت طلب الصداقة"); } catch (e) { err(e); } }
@@ -1618,7 +1642,7 @@
   /* ---- شات ---- */
   function drawChat() {
     const l = $("#chatLog"); if (!l) return;
-    l.innerHTML = chatLog.map((m) => '<div class="cm"><b>' + esc(m.avatar) + " " + esc(m.name) + ":</b> " + esc(m.text) + "</div>").join(""); l.scrollTop = l.scrollHeight;
+    l.innerHTML = chatLog.map((m) => '<div class="cm"><b>' + avh(m.avatar, m.pic, m.uname) + " " + esc(m.name) + ":</b> " + esc(m.text) + "</div>").join(""); l.scrollTop = l.scrollHeight;
     const f = $("#chatFab"); f.dataset.n = unread ? arNum(unread) : "";
   }
   $("#chatFab").onclick = () => { $("#chatBox").classList.toggle("on"); unread = 0; drawChat(); };
@@ -1633,11 +1657,11 @@
     const logged = P.acct && P.srv;
     X("🌐 أونلاين",
       ""+
-      (logged ? '<div class="card" style="text-align:center"><div class="status">مسجّل دخول باسم</div><div class="big-t">' + esc(P.acct.avatar || P.avatar) + " " + esc(P.acct.name) + '</div><div class="row"><button class="btn ghost" id="oPw">🔑 غيّر كلمة السر</button><button class="btn ghost" id="oOut">🚪 خروج</button></div></div>' : '<div class="card status">اكتب رابط السيرفر الأول.</div>') +
+      (logged ? '<div class="card" style="text-align:center"><div class="status">مسجّل دخول باسم</div><div class="big-t">' + avh(P.acct.avatar || P.avatar, P.acct.pic, P.acct.name) + " " + esc(P.acct.name) + '</div><div class="row"><button class="btn ghost" id="oPw">🔑 غيّر كلمة السر</button><button class="btn ghost" id="oOut">🚪 خروج</button></div></div>' : '<div class="card status">اكتب رابط السيرفر الأول.</div>') +
       (logged && P.friendsCache && P.friendsCache.me ? '<div class="card status">⭐ مستوى ' + arNum(lvOf(P.friendsCache.me.xp)) + " • " + arNum(P.friendsCache.me.xp) + " XP • " + arNum(P.friendsCache.me.wins) + " فوز<br>🎯 تحدي اليوم: العب ٣ جولات أونلاين = ١٠٠ 🪙 (" + arNum(Math.min(3, P.donl && P.donl.n === dayNum() ? P.donl.c : 0)) + "/٣)</div>" : "") +
-      (logged ? '<div class="card"><button class="btn" id="oNew">🆕 اعمل غرفة</button><label class="sw" style="margin:6px 0"><span>غرفة عامة (أي حد يشوفها)</span><button class="tg" id="oPub"></button></label>' +
-        '<div class="row"><input id="oCode" dir="ltr" maxlength="6" placeholder="كود الغرفة" style="flex:2;text-transform:uppercase"/><button class="btn ghost" id="oJoin" style="flex:1">ادخل</button></div></div>' +
-        '<button class="btn ghost" id="oRooms">🌐 الغرف العامة</button><button class="btn ghost" id="oFr">👥 أصحابي</button><button class="btn ghost" id="oLb">🏅 الترتيب العام</button>' : ""));
+      (logged ? '<div class="card"><div class="row"><button class="btn" id="oNew" style="flex:1">🆕 إنشاء غرفة</button><button class="btn ghost" id="oJoinBtn" style="flex:1">🚪 دخول غرفة</button></div><label class="sw" style="margin:6px 0"><span>غرفة عامة (أي حد يشوفها)</span><button class="tg" id="oPub"></button></label>' +
+        '<div id="oJoinRow" style="display:none"><div class="row"><input id="oCode" dir="ltr" maxlength="6" inputmode="numeric" pattern="[0-9]*" placeholder="كود الغرفة (٦ أرقام)" style="flex:2"/><button class="btn ghost" id="oJoin" style="flex:1">ادخل</button></div><div id="oCodeErr" style="display:none;color:#ff7a9a;font-weight:800;font-size:13px;margin-top:4px">⚠️ كود غير صحيح. الكود لازم يكون ٦ أرقام بالظبط</div></div></div>' +
+        '<button class="btn ghost" id="oRooms">🌐 الغرف العامة</button><button class="btn ghost" id="oFr">👥 أصحابي</button><button class="btn ghost" id="oLb">🏅 الترتيب العام</button><button class="btn ghost" id="oChal">🎯 التحديات</button>' : ""));
     let pub = false;
     if ($("#oSave")) $("#oSave").onclick = async () => { P.srv = normUrl($("#oSrv").value); save(); if (!P.srv) return onlineHub(); try { const r = await fetch(srvHttp() + "/health").then((x) => x.json()); if (!r.ok) throw 0; toast("✅ السيرفر شغال"); } catch (e) { toast("⚠️ مش قادر أوصل للسيرفر"); } onlineHub(); };
     if (!logged) return;
@@ -1645,8 +1669,10 @@
     $("#oPw").onclick = () => window.__chgPw();
     $("#oPub").onclick = () => { pub = !pub; $("#oPub").classList.toggle("on", pub); };
     $("#oNew").onclick = async () => { try { const r = await api("/api/newcode", {}); connect(r.code, pub); } catch (e) { err(e); } };
-    $("#oJoin").onclick = () => { const c = $("#oCode").value.trim().toUpperCase(); if (c.length < 3) return toast("اكتب الكود"); connect(c, false); };
-    $("#oRooms").onclick = roomsScr; $("#oFr").onclick = friendsScr; $("#oLb").onclick = lbScr;
+    $("#oJoinBtn").onclick = () => { const r = $("#oJoinRow"); const show = r.style.display === "none"; r.style.display = show ? "" : "none"; if (show) $("#oCode").focus(); };
+    $("#oCode").oninput = () => { $("#oCode").value = $("#oCode").value.replace(/[^0-9]/g, "").slice(0, 6); $("#oCodeErr").style.display = "none"; };
+    $("#oJoin").onclick = () => { const c = $("#oCode").value.trim(); if (!/^\d{6}$/.test(c)) { $("#oCodeErr").style.display = ""; return; } connect(c, false); };
+    $("#oRooms").onclick = roomsScr; $("#oFr").onclick = friendsScr; $("#oLb").onclick = lbScr; $("#oChal").onclick = challengesScr;
   }
   async function roomsScr() {
     X("🌐 الغرف العامة", '<div class="card status">بحمّل...</div>');
@@ -1656,8 +1682,8 @@
   const lvOf = (xp) => Math.floor(Math.sqrt((xp || 0) / 40)) + 1;
   async function profScr(name, back) {
     try { const r = await api("/api/profile", { name }); const p = r.p; const lv = lvOf(p.xp);
-      X("👤 " + esc(p.dname || p.name), '<div class="card" style="text-align:center"><div style="font-size:54px">' + esc(p.avatar) + '</div><div class="big-t">' + esc(p.dname || p.name) + '</div>' + (p.dname && p.dname !== p.name ? '<div class="status">اسم المستخدم: ' + esc(p.name) + "</div>" : "") + '<div class="status">' + (p.online ? "🟢 أونلاين" : "⚫ مش أونلاين") + '</div><div class="row" style="justify-content:center"><span class="lvb">⭐ مستوى ' + arNum(lv) + "</span></div></div>" +
-        '<div class="card">🏅 الترتيب العام: <b>#' + arNum(p.rank) + "</b><br>✨ " + arNum(p.xp) + " XP<br>🏆 " + arNum(p.wins) + " فوز • 🎮 " + arNum(p.games) + " جولة</div>" +
+      X("👤 " + esc(p.dname || p.name), '<div class="card" style="text-align:center"><div style="font-size:54px">' + avh(p.avatar, p.pic, p.name) + '</div><div class="big-t">' + esc(p.dname || p.name) + '</div>' + (p.dname && p.dname !== p.name ? '<div class="status">اسم المستخدم: ' + esc(p.name) + "</div>" : "") + '<div class="status">' + (p.online ? "🟢 أونلاين" : "⚫ مش أونلاين") + '</div><div class="row" style="justify-content:center"><span class="lvb">⭐ مستوى ' + arNum(lv) + "</span></div></div>" +
+        '<div class="card">🏅 الترتيب العام: <b>#' + arNum(p.rank) + "</b><br>✨ " + arNum(p.xp) + " XP<br>🏆 " + arNum(p.wins) + " فوز • 🎮 " + arNum(p.games) + " جولة" + (p.wstreak >= 3 ? "<br>🔥 سلسلة فوز: " + arNum(p.wstreak) + " ورا بعض!" : "") + "</div>" +
         (P.acct && p.name.toLowerCase() !== P.acct.name.toLowerCase() ? '<button class="btn ghost" id="pfAdd">➕ ضيفه صاحب</button>' : "") + '<button class="btn ghost" id="oBk">⬅️ رجوع</button>');
       if ($("#pfAdd")) $("#pfAdd").onclick = async () => { try { await api("/api/friend", { token: P.acct.token, name: p.name }); toast("اتضاف ✅"); } catch (e) { err(e); } };
       $("#oBk").onclick = back ? () => { show("s-lobby"); } : lbScr;
@@ -1668,7 +1694,7 @@
     try { const r = await api("/api/leaderboard", { token: P.acct ? P.acct.token : "" }); const rows = wk ? r.week : r.rows;
       X("🏅 الترتيب", '<div class="lbtabs"><button class="chip' + (wk ? " on" : "") + '" id="lbW">📅 الأسبوع</button><button class="chip' + (wk ? "" : " on") + '" id="lbA">🌍 كل الوقت</button></div>' +
         (r.my ? '<div class="card status">ترتيبك العام: <b>#' + arNum(r.my.rank) + "</b> • " + arNum(wk ? r.my.wxp : r.my.xp) + " XP</div>" : "") +
-        (rows.length ? rows.map((x, i) => '<div class="card" data-p="' + esc(x.name) + '" style="display:flex;justify-content:space-between;gap:8px"><b>' + (["🥇", "🥈", "🥉"][i] || arNum(i + 1) + ".") + " " + esc(x.avatar) + " " + esc(x.dn || x.name) + '</b><span><span class="lvb">⭐' + arNum(lvOf(x.xp)) + "</span> " + arNum(x.xp) + " XP</span></div>").join("") : '<div class="card status">' + (wk ? "لسه محدش لعب الأسبوع ده. كون إنت الأول!" : "لسه مفيش ترتيب") + "</div>") + '<div class="status">الأسبوع بيبدأ كل سبت</div><button class="btn ghost" id="oBk">⬅️ رجوع</button>');
+        (rows.length ? rows.map((x, i) => '<div class="card" data-p="' + esc(x.name) + '" style="display:flex;justify-content:space-between;gap:8px"><b>' + (["🥇", "🥈", "🥉"][i] || arNum(i + 1) + ".") + " " + avh(x.avatar, x.pic, x.name) + " " + esc(x.dn || x.name) + wsb(x.wstreak) + '</b><span><span class="lvb">⭐' + arNum(lvOf(x.xp)) + "</span> " + arNum(x.xp) + " XP</span></div>").join("") : '<div class="card status">' + (wk ? "لسه محدش لعب الأسبوع ده. كون إنت الأول!" : "لسه مفيش ترتيب") + "</div>") + '<div class="status">الأسبوع بيبدأ كل سبت</div><button class="btn ghost" id="oBk">⬅️ رجوع</button>');
       $("#oBk").onclick = onlineHub; $("#lbW").onclick = () => lbScr(true); $("#lbA").onclick = () => lbScr(false);
       document.querySelectorAll("#xbody [data-p]").forEach((c) => { c.onclick = () => profScr(c.dataset.p, false); });
     } catch (e) { err(e); }
@@ -1680,7 +1706,7 @@
       X("👥 أصحابي", '<div class="card"><div class="row"><input id="fN" maxlength="16" placeholder="اسم المستخدم بتاع صاحبك" style="flex:2"/><button class="btn ghost" id="fAdd" style="flex:1">➕ ضيف</button></div></div>' +
         (r.requests.length ? '<div class="card"><div class="label">📨 طلبات صداقة</div>' + r.requests.map((n) => '<div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0"><b>' + esc(n.dn || n.name) + '</b><span><button class="chip" data-ok="' + esc(n.name) + '">✔️ قبول</button> <button class="chip" data-no="' + esc(n.name) + '">✖️ رفض</button></span></div>').join("") + "</div>" : "") +
         (r.sent && r.sent.length ? '<div class="card"><div class="label">⏳ طلبات بعتها (لسه ماتردتش)</div>' + r.sent.map((n) => '<div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0"><b>' + esc(n.dn || n.name) + '</b><button class="chip" data-cx="' + esc(n.name) + '">إلغاء</button></div>').join("") + "</div>" : "") +
-        (r.friends.length ? r.friends.map((f) => '<div class="card" style="display:flex;align-items:center;gap:8px;justify-content:space-between"><b>' + (f.online ? "🟢" : "⚫") + " " + esc(f.avatar) + " " + esc(f.dn || f.name) + "</b>" + (f.room ? '<button class="chip" data-j="' + esc(f.room) + '">🎮 ادخل (' + esc(f.room) + ")</button>" : '<button class="chip" data-r="' + esc(f.name) + '">🗑️</button>') + "</div>").join("") : '<div class="card status">مفيش أصحاب لسه</div>') + '<button class="btn ghost" id="oBk">⬅️ رجوع</button>');
+        (r.friends.length ? r.friends.map((f) => '<div class="card" style="display:flex;align-items:center;gap:8px;justify-content:space-between"><b>' + (f.online ? "🟢" : "⚫") + " " + avh(f.avatar, f.pic, f.name) + " " + esc(f.dn || f.name) + wsb(f.wstreak) + "</b>" + (f.room ? '<button class="chip" data-j="' + esc(f.room) + '">🎮 ادخل (' + esc(f.room) + ")</button>" : '<button class="chip" data-r="' + esc(f.name) + '">🗑️</button>') + "</div>").join("") : '<div class="card status">مفيش أصحاب لسه</div>') + '<button class="btn ghost" id="oBk">⬅️ رجوع</button>');
       $("#fAdd").onclick = async () => { try { await api("/api/friend", { token: P.acct.token, name: $("#fN").value }); toast("اتضاف ✅"); friendsScr(); } catch (e) { err(e); } };
       document.querySelectorAll("#xbody [data-ok]").forEach((b) => { b.onclick = async () => { try { await api("/api/friend", { token: P.acct.token, name: b.dataset.ok }); toast("✅ بقيتوا أصحاب 🎉"); } catch (e) { err(e); } friendsScr(); }; });
       document.querySelectorAll("#xbody [data-no]").forEach((b) => { b.onclick = async () => { await api("/api/friend", { token: P.acct.token, name: b.dataset.no, decline: true }).catch(() => {}); friendsScr(); }; });
@@ -1690,6 +1716,13 @@
       $("#oBk").onclick = onlineHub;
     } catch (e) { err(e); }
   }
+  function challengesScr() {
+    if (!P.acct) { toast("سجّل دخول الأول"); return; }
+    const cs = (P.friendsCache && P.friendsCache.chal) || [];
+    const card = (t, list) => '<div class="card"><div class="label">' + t + "</div>" + (list.length ? list.map((c) => '<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>' + (c.done ? "✅ " : "") + esc(c.txt) + "</span><span>" + arNum(c.n) + "/" + arNum(c.need) + "</span></div><div style=\"height:8px;background:rgba(255,255,255,.08);border-radius:99px;margin-top:4px;overflow:hidden\"><div style=\"height:100%;width:" + Math.round(100 * c.n / c.need) + "%;background:" + (c.done ? "#4ade80" : "var(--pink)") + ";border-radius:99px\"></div></div><div class=\"mut\" style=\"font-size:12px;margin-top:2px\">" + (c.done ? "اتسلّمت +" + arNum(c.xp) + " XP 🎉" : "الجايزة: +" + arNum(c.xp) + " XP") + "</div></div>").join("") : '<div class="mut">مفيش تحديات دلوقتي</div>') + "</div>";
+    X("🎯 التحديات", card("☀️ تحديات اليوم", cs.filter((c) => c.per === "d")) + card("📅 تحديات الأسبوع", cs.filter((c) => c.per === "w")) + '<div class="status">التقدم بيتحسب بعد كل جولة أونلاين، والجايزة بتوصل على طول</div><button class="btn ghost" id="oBk">⬅️ رجوع</button>');
+    $("#oBk").onclick = onlineHub;
+  }
   $("#onlBtn").onclick = () => { started(); onlineHub(); };
   startPing();
 
@@ -1697,7 +1730,7 @@
   /* ============ شاشة الدخول + إعلانات الأدمن ============ */
   const COVER = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 800 450\" width=\"100%\" preserveAspectRatio=\"xMidYMid slice\"><defs><linearGradient id=\"cb\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#12062e\"/><stop offset=\".5\" stop-color=\"#4c1d95\"/><stop offset=\"1\" stop-color=\"#be185d\"/></linearGradient><radialGradient id=\"cg1\" cx=\".72\" cy=\".45\" r=\".6\"><stop offset=\"0\" stop-color=\"#ff2d78\" stop-opacity=\".85\"/><stop offset=\"1\" stop-color=\"#ff2d78\" stop-opacity=\"0\"/></radialGradient><radialGradient id=\"cg2\" cx=\".12\" cy=\".85\" r=\".55\"><stop offset=\"0\" stop-color=\"#22d3ee\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#22d3ee\" stop-opacity=\"0\"/></radialGradient><radialGradient id=\"cg3\" cx=\".5\" cy=\".5\" r=\".5\"><stop offset=\"0\" stop-color=\"#ffd166\" stop-opacity=\".9\"/><stop offset=\"1\" stop-color=\"#ffd166\" stop-opacity=\"0\"/></radialGradient><radialGradient id=\"cbz\" cx=\".35\" cy=\".3\" r=\".8\"><stop offset=\"0\" stop-color=\"#ffb3cf\"/><stop offset=\".35\" stop-color=\"#ff2d78\"/><stop offset=\"1\" stop-color=\"#7a0b3a\"/></radialGradient><linearGradient id=\"ct\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff7d6\"/><stop offset=\".5\" stop-color=\"#ffd166\"/><stop offset=\"1\" stop-color=\"#ff7a45\"/></linearGradient><linearGradient id=\"cc\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\".22\"/><stop offset=\"1\" stop-color=\"#ffffff\" stop-opacity=\".04\"/></linearGradient><filter id=\"cbl\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"10\"/></filter><filter id=\"cbs\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"3\"/></filter><filter id=\"csh\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"160%\"><feDropShadow dx=\"0\" dy=\"8\" stdDeviation=\"8\" flood-color=\"#12062e\" flood-opacity=\".7\"/></filter></defs><rect width=\"800\" height=\"450\" fill=\"url(#cb)\"/><rect width=\"800\" height=\"450\" fill=\"url(#cg1)\"/><rect width=\"800\" height=\"450\" fill=\"url(#cg2)\"/><g fill=\"#fff\" opacity=\".07\"><polygon points=\"560,215 1460,215 1456,295\" /><polygon points=\"560,215 1391,559 1357,632\" /><polygon points=\"560,215 1196,851 1136,906\" /><polygon points=\"560,215 904,1046 828,1074\" /><polygon points=\"560,215 560,1115 479,1111\" /><polygon points=\"560,215 215,1046 142,1012\" /><polygon points=\"560,215 -76,851 -131,791\" /><polygon points=\"560,215 -271,559 -299,483\" /><polygon points=\"560,215 -340,215 -336,134\" /><polygon points=\"560,215 -271,-129 -237,-202\" /><polygon points=\"560,215 -76,-421 -16,-476\" /><polygon points=\"560,215 215,-616 291,-644\" /><polygon points=\"560,215 559,-685 640,-681\" /><polygon points=\"560,215 904,-616 977,-582\" /><polygon points=\"560,215 1196,-421 1251,-361\" /><polygon points=\"560,215 1391,-129 1419,-53\" /></g><circle cx=\"560\" cy=\"215\" r=\"170\" fill=\"url(#cg3)\" opacity=\".55\"/><circle cx=\"331\" cy=\"77\" r=\"39\" fill=\"#ff2d78\" opacity=\"0.17\" filter=\"url(#cbl)\"/><circle cx=\"548\" cy=\"48\" r=\"37\" fill=\"#fff\" opacity=\"0.16\" filter=\"url(#cbl)\"/><circle cx=\"519\" cy=\"109\" r=\"16\" fill=\"#ff2d78\" opacity=\"0.26\" filter=\"url(#cbl)\"/><circle cx=\"71\" cy=\"123\" r=\"19\" fill=\"#fff\" opacity=\"0.26\" filter=\"url(#cbl)\"/><circle cx=\"579\" cy=\"63\" r=\"28\" fill=\"#fff\" opacity=\"0.39\" filter=\"url(#cbl)\"/><circle cx=\"590\" cy=\"299\" r=\"39\" fill=\"#ff2d78\" opacity=\"0.39\" filter=\"url(#cbl)\"/><circle cx=\"47\" cy=\"285\" r=\"22\" fill=\"#ffd166\" opacity=\"0.25\" filter=\"url(#cbl)\"/><circle cx=\"553\" cy=\"60\" r=\"33\" fill=\"#fff\" opacity=\"0.35\" filter=\"url(#cbl)\"/><circle cx=\"185\" cy=\"52\" r=\"26\" fill=\"#ffd166\" opacity=\"0.17\" filter=\"url(#cbl)\"/><circle cx=\"729\" cy=\"32\" r=\"17\" fill=\"#fff\" opacity=\"0.20\" filter=\"url(#cbl)\"/><circle cx=\"696\" cy=\"272\" r=\"41\" fill=\"#ffd166\" opacity=\"0.27\" filter=\"url(#cbl)\"/><circle cx=\"464\" cy=\"185\" r=\"33\" fill=\"#22d3ee\" opacity=\"0.35\" filter=\"url(#cbl)\"/><circle cx=\"715\" cy=\"399\" r=\"29\" fill=\"#ff2d78\" opacity=\"0.29\" filter=\"url(#cbl)\"/><circle cx=\"537\" cy=\"253\" r=\"35\" fill=\"#a78bfa\" opacity=\"0.22\" filter=\"url(#cbl)\"/><circle cx=\"74\" cy=\"60\" r=\"46\" fill=\"#a78bfa\" opacity=\"0.19\" filter=\"url(#cbl)\"/><circle cx=\"350\" cy=\"77\" r=\"45\" fill=\"#a78bfa\" opacity=\"0.16\" filter=\"url(#cbl)\"/><circle cx=\"684\" cy=\"39\" r=\"34\" fill=\"#ffd166\" opacity=\"0.32\" filter=\"url(#cbl)\"/><circle cx=\"608\" cy=\"254\" r=\"43\" fill=\"#ff2d78\" opacity=\"0.36\" filter=\"url(#cbl)\"/><ellipse cx=\"560\" cy=\"372\" rx=\"190\" ry=\"26\" fill=\"#12062e\" opacity=\".55\" filter=\"url(#cbs)\"/><circle cx=\"560\" cy=\"215\" r=\"150\" fill=\"none\" stroke=\"#ff9ec4\" stroke-width=\"3\" opacity=\"0.10\"/><circle cx=\"560\" cy=\"215\" r=\"125\" fill=\"none\" stroke=\"#ff9ec4\" stroke-width=\"3\" opacity=\"0.16\"/><circle cx=\"560\" cy=\"215\" r=\"100\" fill=\"none\" stroke=\"#ff9ec4\" stroke-width=\"3\" opacity=\"0.24\"/><g filter=\"url(#csh)\"><ellipse cx=\"560\" cy=\"318\" rx=\"118\" ry=\"30\" fill=\"#2a0f55\"/><ellipse cx=\"560\" cy=\"306\" rx=\"118\" ry=\"30\" fill=\"#4c1d95\"/><ellipse cx=\"560\" cy=\"300\" rx=\"106\" ry=\"24\" fill=\"#6d28d9\"/></g><g filter=\"url(#csh)\"><path d=\"M452 300 C452 190 500 130 560 130 C620 130 668 190 668 300 C668 332 452 332 452 300Z\" fill=\"url(#cbz)\"/></g><ellipse cx=\"518\" cy=\"178\" rx=\"46\" ry=\"24\" fill=\"#fff\" opacity=\".5\" transform=\"rotate(-28 518 178)\"/><ellipse cx=\"520\" cy=\"172\" rx=\"22\" ry=\"9\" fill=\"#fff\" opacity=\".8\" transform=\"rotate(-28 520 172)\"/><g transform=\"translate(690 92) rotate(8)\" filter=\"url(#csh)\"><rect x=\"-58\" y=\"-34\" width=\"116\" height=\"68\" rx=\"16\" fill=\"url(#cc)\" stroke=\"#22d3ee\" stroke-width=\"2.5\"/><circle cx=\"-30\" cy=\"0\" r=\"16\" fill=\"#22d3ee\"/><text x=\"-30\" y=\"7\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"900\" fill=\"#12062e\" font-family=\"Arial,sans-serif\">A</text><rect x=\"-6\" y=\"-8\" width=\"52\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".7\"/><rect x=\"-6\" y=\"6\" width=\"34\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".4\"/></g><g transform=\"translate(740 250) rotate(-6)\" filter=\"url(#csh)\"><rect x=\"-58\" y=\"-34\" width=\"116\" height=\"68\" rx=\"16\" fill=\"url(#cc)\" stroke=\"#ffd166\" stroke-width=\"2.5\"/><circle cx=\"-30\" cy=\"0\" r=\"16\" fill=\"#ffd166\"/><text x=\"-30\" y=\"7\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"900\" fill=\"#12062e\" font-family=\"Arial,sans-serif\">B</text><rect x=\"-6\" y=\"-8\" width=\"52\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".7\"/><rect x=\"-6\" y=\"6\" width=\"34\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".4\"/></g><g transform=\"translate(300 372) rotate(-10)\" filter=\"url(#csh)\"><rect x=\"-58\" y=\"-34\" width=\"116\" height=\"68\" rx=\"16\" fill=\"url(#cc)\" stroke=\"#a78bfa\" stroke-width=\"2.5\"/><circle cx=\"-30\" cy=\"0\" r=\"16\" fill=\"#a78bfa\"/><text x=\"-30\" y=\"7\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"900\" fill=\"#12062e\" font-family=\"Arial,sans-serif\">C</text><rect x=\"-6\" y=\"-8\" width=\"52\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".7\"/><rect x=\"-6\" y=\"6\" width=\"34\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".4\"/></g><g transform=\"translate(430 80) rotate(7)\" filter=\"url(#csh)\"><rect x=\"-58\" y=\"-34\" width=\"116\" height=\"68\" rx=\"16\" fill=\"url(#cc)\" stroke=\"#4ade80\" stroke-width=\"2.5\"/><circle cx=\"-30\" cy=\"0\" r=\"16\" fill=\"#4ade80\"/><text x=\"-30\" y=\"7\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"900\" fill=\"#12062e\" font-family=\"Arial,sans-serif\">D</text><rect x=\"-6\" y=\"-8\" width=\"52\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".7\"/><rect x=\"-6\" y=\"6\" width=\"34\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".4\"/></g><rect x=\"276\" y=\"242\" width=\"11\" height=\"22\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(15 276 242)\"/><rect x=\"748\" y=\"359\" width=\"8\" height=\"22\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(72 748 359)\"/><rect x=\"733\" y=\"197\" width=\"11\" height=\"17\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(118 733 197)\"/><rect x=\"363\" y=\"86\" width=\"10\" height=\"13\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(15 363 86)\"/><rect x=\"223\" y=\"393\" width=\"8\" height=\"14\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(101 223 393)\"/><rect x=\"400\" y=\"446\" width=\"9\" height=\"13\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(114 400 446)\"/><rect x=\"411\" y=\"281\" width=\"8\" height=\"14\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(140 411 281)\"/><rect x=\"285\" y=\"361\" width=\"9\" height=\"17\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(59 285 361)\"/><rect x=\"154\" y=\"42\" width=\"7\" height=\"14\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(168 154 42)\"/><rect x=\"238\" y=\"6\" width=\"9\" height=\"21\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(67 238 6)\"/><rect x=\"288\" y=\"2\" width=\"7\" height=\"18\" rx=\"2\" fill=\"#ffd166\" opacity=\".9\" transform=\"rotate(156 288 2)\"/><rect x=\"579\" y=\"163\" width=\"7\" height=\"20\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(116 579 163)\"/><rect x=\"798\" y=\"447\" width=\"11\" height=\"20\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(101 798 447)\"/><rect x=\"408\" y=\"201\" width=\"6\" height=\"19\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(15 408 201)\"/><rect x=\"195\" y=\"34\" width=\"7\" height=\"19\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(28 195 34)\"/><rect x=\"348\" y=\"307\" width=\"6\" height=\"13\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(145 348 307)\"/><rect x=\"154\" y=\"274\" width=\"6\" height=\"17\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(18 154 274)\"/><rect x=\"212\" y=\"314\" width=\"9\" height=\"14\" rx=\"2\" fill=\"#ffd166\" opacity=\".9\" transform=\"rotate(88 212 314)\"/><rect x=\"616\" y=\"186\" width=\"9\" height=\"13\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(124 616 186)\"/><rect x=\"477\" y=\"245\" width=\"9\" height=\"16\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(36 477 245)\"/><rect x=\"104\" y=\"383\" width=\"8\" height=\"16\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(177 104 383)\"/><rect x=\"165\" y=\"264\" width=\"6\" height=\"15\" rx=\"2\" fill=\"#ffd166\" opacity=\".9\" transform=\"rotate(37 165 264)\"/><rect x=\"706\" y=\"278\" width=\"6\" height=\"20\" rx=\"2\" fill=\"#ffd166\" opacity=\".9\" transform=\"rotate(164 706 278)\"/><rect x=\"93\" y=\"356\" width=\"12\" height=\"16\" rx=\"2\" fill=\"#ffd166\" opacity=\".9\" transform=\"rotate(42 93 356)\"/><rect x=\"364\" y=\"395\" width=\"7\" height=\"20\" rx=\"2\" fill=\"#ffd166\" opacity=\".9\" transform=\"rotate(162 364 395)\"/><rect x=\"228\" y=\"313\" width=\"12\" height=\"15\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(102 228 313)\"/><rect x=\"757\" y=\"411\" width=\"7\" height=\"15\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(91 757 411)\"/><rect x=\"748\" y=\"14\" width=\"6\" height=\"16\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(66 748 14)\"/><rect x=\"198\" y=\"354\" width=\"10\" height=\"17\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(89 198 354)\"/><rect x=\"373\" y=\"41\" width=\"7\" height=\"13\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(120 373 41)\"/><rect x=\"201\" y=\"172\" width=\"7\" height=\"19\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(122 201 172)\"/><rect x=\"668\" y=\"176\" width=\"12\" height=\"22\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(169 668 176)\"/><rect x=\"122\" y=\"198\" width=\"12\" height=\"15\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(45 122 198)\"/><rect x=\"444\" y=\"404\" width=\"11\" height=\"17\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(101 444 404)\"/><rect x=\"474\" y=\"205\" width=\"11\" height=\"13\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(43 474 205)\"/><rect x=\"130\" y=\"14\" width=\"7\" height=\"21\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(167 130 14)\"/><rect x=\"149\" y=\"313\" width=\"12\" height=\"21\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(168 149 313)\"/><rect x=\"358\" y=\"79\" width=\"10\" height=\"20\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(5 358 79)\"/><rect x=\"14\" y=\"409\" width=\"11\" height=\"22\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(134 14 409)\"/><rect x=\"767\" y=\"71\" width=\"9\" height=\"15\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(7 767 71)\"/><rect x=\"257\" y=\"108\" width=\"8\" height=\"20\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(150 257 108)\"/><rect x=\"333\" y=\"132\" width=\"10\" height=\"18\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(15 333 132)\"/><rect x=\"757\" y=\"181\" width=\"9\" height=\"22\" rx=\"2\" fill=\"#a78bfa\" opacity=\".9\" transform=\"rotate(128 757 181)\"/><rect x=\"133\" y=\"272\" width=\"7\" height=\"20\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(112 133 272)\"/><rect x=\"795\" y=\"93\" width=\"10\" height=\"12\" rx=\"2\" fill=\"#22d3ee\" opacity=\".9\" transform=\"rotate(44 795 93)\"/><rect x=\"144\" y=\"242\" width=\"10\" height=\"13\" rx=\"2\" fill=\"#ff2d78\" opacity=\".9\" transform=\"rotate(83 144 242)\"/><path d=\"M330 38 l4 17 l17 4 l-17 4 l-4 17 l-4 -17 l-17 -4 l17 -4 z\" fill=\"#fff\" opacity=\"1\"/><path d=\"M770 154 l3 12 l12 3 l-12 3 l-3 12 l-3 -12 l-12 -3 l12 -3 z\" fill=\"#fff\" opacity=\"1\"/><path d=\"M60 282 l3 14 l14 3 l-14 3 l-3 14 l-3 -14 l-14 -3 l14 -3 z\" fill=\"#fff\" opacity=\"1\"/><path d=\"M250 386 l3 10 l10 3 l-10 3 l-3 10 l-3 -10 l-10 -3 l10 -3 z\" fill=\"#fff\" opacity=\"1\"/><path d=\"M620 28 l2 9 l9 2 l-9 2 l-2 9 l-2 -9 l-9 -2 l9 -2 z\" fill=\"#fff\" opacity=\"1\"/><path d=\"M150 108 l2 9 l9 2 l-9 2 l-2 9 l-2 -9 l-9 -2 l9 -2 z\" fill=\"#fff\" opacity=\"1\"/><path d=\"M700 380 l4 15 l15 4 l-15 4 l-4 15 l-4 -15 l-15 -4 l15 -4 z\" fill=\"#fff\" opacity=\"1\"/><g filter=\"url(#csh)\"><text x=\"232\" y=\"225\" text-anchor=\"middle\" font-family=\"Cairo,'Noto Kufi Arabic','Noto Sans Arabic',sans-serif\" font-weight=\"900\" font-size=\"84\" fill=\"none\" stroke=\"#12062e\" stroke-width=\"10\" stroke-linejoin=\"round\">زغروطة</text><text x=\"232\" y=\"225\" text-anchor=\"middle\" font-family=\"Cairo,'Noto Kufi Arabic','Noto Sans Arabic',sans-serif\" font-weight=\"900\" font-size=\"84\" fill=\"url(#ct)\">زغروطة</text></g><text x=\"232\" y=\"272\" text-anchor=\"middle\" font-family=\"Cairo,'Noto Kufi Arabic','Noto Sans Arabic',sans-serif\" font-weight=\"800\" font-size=\"22\" fill=\"#fff\" opacity=\".95\">لعبة الجرس والتحدي مع صحابك</text><rect x=\"132\" y=\"290\" width=\"200\" height=\"6\" rx=\"3\" fill=\"#ff2d78\"/><rect x=\"132\" y=\"290\" width=\"90\" height=\"6\" rx=\"3\" fill=\"#ffd166\"/></svg>";
   function showAnn(an) {
-    if (!an || !an.id || String(LS.getItem("zg_ann")) === String(an.id) || $("#annBox")) return;
+    if (!an || !an.id || String(LS.getItem("zg_ann")) === String(an.id) || $("#annBox") || $("#warnBox")) return;
     const d = document.createElement("div"); d.id = "annBox";
     d.innerHTML = '<div class="ann"><div style="font-size:40px">📢</div><div class="big-t">إعلان</div><div class="annt">' + esc(an.text) + '</div><button class="btn" id="annOk">تمام 👍</button></div>';
     document.body.appendChild(d); $("#annOk").onclick = () => { LS.setItem("zg_ann", String(an.id)); d.remove(); };
@@ -1711,6 +1744,26 @@
     $("#newsOk").onclick = () => { LS.setItem("zg_news", String(n.id)); if (P.acct) api("/api/news/seen", { token: P.acct.token, id: n.id }).catch(() => {}); d.remove(); };
   }
   function pullNews() { api("/api/news", { token: P.acct ? P.acct.token : "" }).then((r) => { if (r.news) showNews(r.news); }).catch(() => {}); }
+  function showWarns(ws) {
+    if (!ws || !ws.length || !P.acct || $("#warnBox")) return;
+    const w = ws[0];
+    const d = document.createElement("div"); d.id = "warnBox";
+    d.innerHTML = '<div class="ann"><div style="font-size:44px">🚨</div><div class="big-t">تحذير من الإدارة</div><div class="annt">' + esc(w.why) + '</div><button class="btn" id="warnOk">فهمت</button></div>';
+    document.body.appendChild(d);
+    $("#warnOk").onclick = () => { api("/api/warnack", { token: P.acct.token, id: w.id }).catch(() => {}); d.remove(); showWarns(ws.slice(1)); };
+  }
+  function updNotifBadge(n) { const bd = $("#notifBd"); if (!bd) return; if (n > 0) { bd.style.display = ""; bd.textContent = n > 9 ? "+9" : String(n); } else bd.style.display = "none"; }
+  function openNotifs() {
+    if (!P.acct) return toast("سجّل دخولك الأول عشان تشوف إشعاراتك 🔒");
+    if ($("#notifBox")) return;
+    const rows = P.notifs || [];
+    const d = document.createElement("div"); d.id = "notifBox";
+    d.innerHTML = '<div class="ann"><div class="big-t">🔔 الإشعارات</div><div class="annt" style="text-align:start;max-height:50vh;overflow:auto">' + (rows.length ? rows.map((x) => '<div style="padding:7px 0;border-bottom:1px solid rgba(255,255,255,.08)">' + esc(x.text) + '<div style="opacity:.55;font-size:12px;margin-top:2px">' + new Date(x.at).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + "</div></div>").join("") : "مفيش إشعارات لسه 🎉") + '</div><button class="btn" id="notifOk">تمام 👍</button></div>';
+    document.body.appendChild(d);
+    $("#notifOk").onclick = () => d.remove();
+    api("/api/notifs/seen", { token: P.acct.token }).catch(() => {});
+    updNotifBadge(0);
+  }
   let verBase = null;
   function checkSrv(r) {
     if (!r) return; const old = $("#sysBox");
