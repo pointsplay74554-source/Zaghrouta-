@@ -326,6 +326,37 @@
   .av.up{border:2px dashed rgba(var(--rgb),.75);background:rgba(var(--rgb),.14);position:relative;overflow:visible}
   .av.up .cap{font-size:8px;font-weight:800;opacity:.9;line-height:1.1;margin-top:1px;white-space:nowrap}
   .av.up .cb{position:absolute;bottom:-6px;left:-6px;background:linear-gradient(135deg,var(--pink),var(--rgb2));border-radius:99px;font-size:11px;padding:3px 6px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  /* ---------- ثيم اللعب الفاتح الملون ---------- */
+  body.lp{--ink:#2d1a4e;--muted:#7a6a99;--card:rgba(255,255,255,.72);--line:rgba(124,58,237,.16);background-color:#f7f2ff;background-image:
+    radial-gradient(90vw 60vh at 90% -10%, rgba(255,107,157,.30), transparent 60%),
+    radial-gradient(80vw 55vh at 0% 0%, rgba(139,92,246,.32), transparent 60%),
+    radial-gradient(70vw 50vh at 50% 110%, rgba(45,212,191,.26), transparent 60%),
+    radial-gradient(60vw 40vh at 100% 60%, rgba(255,183,3,.24), transparent 60%)}
+  body.lp .card{box-shadow:0 8px 24px rgba(124,58,237,.10)}
+  body.lp .label{color:#6d5c92}
+  body.lp .topbar{color:#6d5c92}
+  body.lp .pill{background:rgba(255,255,255,.7);color:#4c1d95;border-color:rgba(124,58,237,.20)}
+  body.lp .timer{background:rgba(124,58,237,.15)}
+  body.lp .qcard{background:linear-gradient(160deg,#ffffff,#f3edff);border-color:rgba(124,58,237,.20);box-shadow:0 10px 28px rgba(124,58,237,.14)}
+  body.lp .qtext{color:#3b1366}
+  body.lp .status{color:#3b1366}
+  body.lp .mn{color:#7a6a99}
+  body.lp .big-t{color:#2d1a4e}
+  body.lp .opt{background:#ffffff;color:#3b1366;border-color:rgba(124,58,237,.22);box-shadow:0 4px 12px rgba(124,58,237,.08)}
+  body.lp .opt.good{background:rgba(34,197,94,.92);color:#fff;border-color:#16a34a}
+  body.lp .opt.bad{background:rgba(239,68,68,.9);color:#fff;border-color:#dc2626}
+  body.lp .chip{background:rgba(255,255,255,.72);color:#4c1d95;border-color:rgba(124,58,237,.22)}
+  body.lp .chip.on{background:linear-gradient(135deg,var(--pink),var(--purple));color:#fff;border-color:transparent}
+  body.lp .btn.ghost{background:rgba(255,255,255,.72);color:#4c1d95;border-color:rgba(124,58,237,.24)}
+  body.lp .smini{background:rgba(255,255,255,.72);color:#3b1366;border-color:rgba(124,58,237,.18)}
+  body.lp .pchip{background:rgba(255,255,255,.66)}
+  body.lp .pchip.you{background:rgba(var(--rgb),.14)}
+  body.lp .rrow{background:rgba(255,255,255,.7);color:#3b1366}
+  body.lp .rrow.ok{background:rgba(34,197,94,.18)}body.lp .rrow.no{background:rgba(239,68,68,.16)}
+  body.lp input{background:rgba(255,255,255,.85);color:#2d1a4e;border-color:rgba(124,58,237,.25)}
+  body.lp input::placeholder{color:#9c8fb8}
+  body.lp .gtop .gt{color:#2d1a4e}
+  body.lp .waiting .status{color:#3b1366}
 </style>
 <div id="splash"><div class="sp-logo">زغروطة</div><div class="sp-e">🎉</div><div class="sp-bar"><i></i></div></div>
 <script>
@@ -645,6 +676,7 @@ try{if(window.ZG_Q&&window.ZG_Q.length)BANK.push(...ZG_Q);}catch(e){}
   }
   function show(id) {
     document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("on", s.id === id));
+    document.body.classList.toggle("lp", id === "s-lobby" || id === "s-play" || id === "s-final");
     try { window.scrollTo(0, 0); } catch (e) {}
   }
   function applyTheme() { document.body.setAttribute("data-theme", P.theme); const m = $("#musicBtn"); if (m) m.classList.toggle("off", !P.music); }
@@ -1069,29 +1101,53 @@ try{if(window.ZG_Q&&window.ZG_Q.length)BANK.push(...ZG_Q);}catch(e){}
     }
   }
 
+  let lastLamBuzz = "", lastLamDone = "";
   function renderLam(s) {
     const lam = s.lam || {};
+    const isH = !!s.you.isHost;
     $("#qnum").textContent = "سؤال " + arNum(lam.n || 1);
     $("#cat").textContent = "👨‍👩‍👧 " + (lam.c || "اللمة");
-    const qt = $("#qtext"); qt.textContent = lam.q || "استنى المضيف…"; qt.classList.remove("em");
-    const isH = !!s.you.isHost;
-    const list = s.players.slice().sort((a, b) => b.score - a.score);
+    const qt = $("#qtext"); qt.classList.remove("em");
     const area = $("#playArea");
-    let html = '<div class="card" style="font-weight:800">' + list.map((p, i) =>
+    if (lam.buzzed && lam.buzzed !== lastLamBuzz) { sndBuzz(); if (lam.buzzed === s.you.token) buzz(60); }
+    lastLamBuzz = lam.buzzed || "";
+    const dkey = lam.done ? lam.done.name + (lam.done.ok ? "1" : "0") : "";
+    if (dkey && dkey !== lastLamDone) { if (lam.done.ok) sndGood(); else sndBad(); }
+    lastLamDone = dkey;
+    const scores = s.players.slice().sort((a, b) => b.score - a.score);
+    let html = '<div class="card" style="font-weight:800">' + scores.map((p, i) =>
       '<div class="row" style="align-items:center;padding:6px 0;border-bottom:1px dashed #ffffff22"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + (i === 0 && p.score > 0 ? "👑 " : "") + avh(p.avatar, p.pic, p.uname) + " " + esc(p.name) + (p.token === s.hostT ? " 🎤" : "") + (p.token === s.you.token ? " (إنت)" : "") + '</span><b style="min-width:40px;text-align:center">' + arNum(p.score) + "</b>" +
       (isH && p.token !== s.hostT && !p.bot ? '<button class="chip" data-lm="' + esc(p.token) + '">➖</button> <button class="chip" data-lp="' + esc(p.token) + '" style="border-color:#7ee787">➕</button>' : "") + "</div>").join("") + "</div>";
-    if (lam.t === "ord" && lam.items) html += '<div class="chips" style="justify-content:center;margin-top:8px">' + lam.items.map((x) => '<span class="chip">' + esc(x) + "</span>").join("") + "</div>";
-    if (isH) html += '<div class="row" style="margin-top:10px"><button class="btn ghost" id="lamHintB" style="flex:1">💡 تلميح</button><button class="btn ghost" id="lamShowB" style="flex:1">' + (lam.shown ? "🙈 اخفي الإجابة" : "👁️ إظهار الإجابة") + "</button></div>";
-    else html += '<div class="status">🎤 المضيف بيقرا السؤال — اللي يجاوب صح ياخد نقطة</div>';
-    if (lam.hint && lam.hintTxt) html += '<div class="status">💡 ' + esc(lam.hintTxt) + "</div>";
-    if (lam.shown && lam.a) html += '<div class="card" style="text-align:center;font-weight:900;font-size:20px;color:var(--ok,#7ee787)">✅ ' + esc(lam.a) + "</div>";
-    if (isH) html += '<button class="btn" id="lamNextB" style="margin-top:10px">⏭️ سؤال جديد</button>';
+    if (isH) {
+      qt.textContent = lam.q || "…";
+      if (lam.t === "ord" && lam.items) html += '<div class="chips" style="justify-content:center;margin-top:8px">' + lam.items.map((x) => '<span class="chip">' + esc(x) + "</span>").join("") + "</div>";
+      html += '<div class="status">💡 ' + (lam.hintTxt ? esc(lam.hintTxt) : "لا يوجد تلميح") + ' <button class="chip" id="lamHint2B" style="margin-inline-start:6px">' + (lam.hintPub ? "🙈 اخفي التلميح عن اللاعبين" : "📢 ورّي التلميح للاعبين") + "</button></div>";
+      if (lam.a) html += '<div class="card" style="text-align:center;font-weight:900;font-size:20px;color:#15803d">✅ ' + esc(lam.a) + "</div>";
+      if (lam.done) html += '<div class="status">' + (lam.done.ok ? "✅ " : "❌ ") + esc(lam.done.name) + (lam.done.ok ? " جاوب صح!" : " غلط (−١) — البز اتفتح تاني") + "</div>";
+      else if (lam.buzzed) html += '<div class="card" style="text-align:center"><div style="font-size:26px;font-weight:900">🔥 ' + esc(lam.buzzedName) + " بَزّ!</div><div class=\"mn\">اسمع إجابته واحكم ⏱️</div></div>" +
+        '<div class="row" style="margin-top:8px"><button class="btn" id="lamOkB" style="flex:1">✔️ صح</button><button class="btn ghost" id="lamNoB" style="flex:1">✘ غلط (−١)</button></div>' +
+        '<div class="row" style="margin-top:8px"><button class="btn ghost" id="lamCancelB" style="flex:1">↩️ إلغاء البز</button><button class="btn ghost" id="lamTimeB" style="flex:1">⏳ +٥ ثواني</button></div>';
+      else html += '<div class="status">' + (lam.timeoutName ? "⏰ خلص وقت " + esc(lam.timeoutName) + " (−١) — " : "") + "اقرا السؤال بصوت عالي 📢 ومستني حد يبزّ…</div>";
+      html += '<button class="btn" id="lamNextB" style="margin-top:10px">⏭️ تخطي السؤال</button>';
+    } else {
+      qt.textContent = "👨‍👩‍👧 اللمة";
+      if (lam.hintTxt) html += '<div class="status">💡 ' + esc(lam.hintTxt) + "</div>";
+      if (lam.done) html += '<div class="card" style="text-align:center;font-weight:900;font-size:20px">' + (lam.done.ok ? "✅ " : "❌ ") + esc(lam.done.name) + (lam.done.ok ? " جاوب صح! 🎉" : " غلط — فرصة تانية!") + "</div>";
+      else if (lam.buzzed === s.you.token) html += '<div class="card" style="text-align:center"><div class="big" style="font-size:34px">🔥</div><div class="status">إنت بزيت! قول إجابتك بصوت عالي للمضيف ⏱️</div></div>';
+      else if (lam.buzzed) html += '<div class="waiting"><div class="big">🔥</div><div class="status">' + esc(lam.buzzedName) + " بَزّ — مستنيين حكم المضيف…</div></div>";
+      else if (lam.lockedMe) html += '<div class="waiting"><div class="big">🔒</div><div class="status">' + (lam.timeoutName === s.you.name ? "⏰ خلص وقتك! " : "") + "غلطت في السؤال ده — استنى السؤال الجاي</div></div>";
+      else html += '<div class="status">🎤 اسمع السؤال من المضيف… واللي يعرف يبزّ!</div><button class="buzzer" id="lamBuzzB">بَزّ!</button>';
+    }
     area.innerHTML = html;
     area.querySelectorAll("[data-lp]").forEach((x) => { x.onclick = () => { audio(); sndGood(); buzz(25); socket.emit("lamscore", { token: x.dataset.lp, d: 1 }); }; });
     area.querySelectorAll("[data-lm]").forEach((x) => { x.onclick = () => { audio(); socket.emit("lamscore", { token: x.dataset.lm, d: -1 }); }; });
-    const hb = $("#lamHintB"); if (hb) hb.onclick = () => { sndPop(); socket.emit("lamhint"); };
-    const sb = $("#lamShowB"); if (sb) sb.onclick = () => { sndPop(); socket.emit("lamshow"); };
+    const h2B = $("#lamHint2B"); if (h2B) h2B.onclick = () => { audio(); sndPop(); socket.emit("lamhint2"); };
+    const okB = $("#lamOkB"); if (okB) okB.onclick = () => { audio(); sndGood(); socket.emit("lamok"); };
+    const noB = $("#lamNoB"); if (noB) noB.onclick = () => { audio(); sndBad(); socket.emit("lamno"); };
+    const cB = $("#lamCancelB"); if (cB) cB.onclick = () => { audio(); sndPop(); socket.emit("lamcancel"); };
+    const tB = $("#lamTimeB"); if (tB) tB.onclick = () => { audio(); sndPop(); socket.emit("lamtime"); };
     const nb = $("#lamNextB"); if (nb) nb.onclick = () => { audio(); sndWhoosh(); socket.emit("lamnext"); };
+    const zb = $("#lamBuzzB"); if (zb) zb.onclick = () => { audio(); buzz(40); zb.disabled = true; socket.emit("buzz"); };
   }
 
   function render(s) {
@@ -1123,7 +1179,7 @@ try{if(window.ZG_Q&&window.ZG_Q.length)BANK.push(...ZG_Q);}catch(e){}
     if (rafId) cancelAnimationFrame(rafId);
     const loop = () => {
       const bar = $("#tbar"), tm = bar && bar.parentNode;
-      if (bar && S && S.deadline && ["question", "answering", "reveal"].includes(S.phase)) {
+      if (bar && S && S.deadline && (["question", "answering", "reveal"].includes(S.phase) || (S.phase === "play" && S.lam && S.lam.deadline))) {
         const total = S.phaseMs || 20000, left = remaining();
         bar.style.width = Math.max(0, Math.min(100, (left / total) * 100)) + "%";
         const sec = Math.ceil(left / 1000);
@@ -1240,7 +1296,7 @@ try{if(window.ZG_Q&&window.ZG_Q.length)BANK.push(...ZG_Q);}catch(e){}
   /* ---------- مساعدة (؟) ---------- */
   const HELP = {
     quiz: ["الجرس 🔔: السؤال بينزل والكل يقدر يبزّ، أول واحد يبزّ هو اللي يجاوب.", "لو جاوبت صح بتاخد نقط على سرعتك، ولو غلط بتتقفل من السؤال ده والفرصة للباقي.", "عندك جوكرز: ✂️ حذف إجابتين، ⏳ وقت زيادة، ⏭️ تخطي، ✖️٢ ضعف النقط.", "في وضع «كتابة ⌨️» بتكتب الإجابة بإيدك — المطابقة متساهلة، ولو قريبة الهوست يراجعها ✔️✘.", "الهدف 🏁: أول واحد يجاوب العدد المطلوب صح يكسب الجولة على طول."],
-    lamma: ["اللمة 👨‍👩‍👧: كل لاعب يلعب من موبايله، والمضيف موبايله هو شاشة اللعبة — بيقرا السؤال بصوت عالي ومبيلعبش.", "اللي يجاوب صح، المضيف يديله ➕ من عنده، والنقط بتظهر لايف عند الكل.", "💡 التلميح بيطلع أول حرف وعدد حروف الإجابة لما المضيف يدوس عليه.", "👁️ إظهار الإجابة بتوري الصح للكل بعد ما المضيف يكشفها.", "أول واحد يوصل للهدف يكسب اللمة 🏆."],
+    lamma: ["اللمة 👨‍👩‍👧: المضيف موبايله شاشة اللعبة — بيقرا السؤال بصوت عالي ومبيلعبش، وكل لاعب على موبايله.", "اللي يعرف الإجابة يدوس بَزّ! 🔔 ويقول إجابته بصوت عالي قبل ما الوقت يخلص.", "المضيف يحكم: ✔️ صح (النقطة بتروح له على طول) أو ✘ غلط (بينقص نقطة والبز يتفتح للباقي)، وفيه ↩️ إلغاء للبز و⏳ +٥ ثواني.", "الإجابة والتلميح ظاهرين دايمًا للمضيف على شاشته، ويقدر يظبط نقط أي لاعب بـ ➕/➖.", "أول واحد يوصل للهدف يكسب اللمة 🏆."],
     rush: ["الكل بيجاوب في نفس الوقت ⚡ — الأسرع والأدق بياخد نقط أكتر.", "أول إجابة صح في السؤال بتاخد بونص ⚡ ٣٠ نقطة."],
   };
   function helpShow(kind) {
