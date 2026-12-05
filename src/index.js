@@ -476,7 +476,7 @@ export class Room extends DurableObject {
     else if (e === "addBots") { if (isHost && this.phase === "lobby" && this.players.length < MAX_PLAYERS) { this.addBot(); this.broadcast(); } }
     else if (e === "start") { if (!isHost || this.phase !== "lobby" && this.phase !== "final") return; if (this.players.length < 2) return this.send(ctx, "notice", { text: "محتاج لاعبين اتنين على الأقل 👥" }); this.startGame(); }
     else if (e === "again") { if (isHost && this.phase === "final") { this.votes.clear(); this.phase = "lobby"; this.players.forEach((x) => { x.score = 0; x.correct = 0; }); this.broadcast(); this.report(); } }
-    else if (e === "buzz") { this.onBuzz(p); }
+    else if (e === "buzz") { if (this.gmode === "lamma" && this.phase === "play") this.lamBuzz(p); else this.onBuzz(p); }
     else if (e === "answer") { if (this.phase === "question" && this.rs && typeof d.choice === "number") return this.rushAnswer(p, d.choice); if (this.phase === "answering" && this.buzzed === p.token) { if (typeof d.text === "string") return this.typedAnswer(p, d.text); if (typeof d.choice === "number") this.reveal({ player: p, choice: d.choice }); } }
     else if (e === "joker") {
       const q = this.order[this.qIndex]; if (!q) return;
@@ -507,9 +507,12 @@ export class Room extends DurableObject {
     else if (e === "leave") { this.remove(p); try { ctx.ws.close(); } catch (x) {} }
     else if (e === "mute") { if (!isHost) return; const t = this.find(d.token); if (!t || t === p || t.bot) return; t.mutedRoom = !t.mutedRoom; const tc = this.socks.get(t.token); if (tc) this.send(tc, "notice", { text: t.mutedRoom ? "🔇 الهوست كتمك في الشات" : "🔊 الهوست فك الكتم عنك" }); this.broadcast(); }
     else if (e === "review") { if (!isHost || !this.review) return; const rv = this.review; this.review = null; this.clearTimer(); const tp = this.find(rv.token); if (tp) this.reveal({ player: tp, text: rv.text, forced: !!d.ok, reviewed: true, dl: rv.dl, at0: rv.at0 }); }
-    else if (e === "lamnext") { if (!isHost || this.gmode !== "lamma" || this.phase !== "play") return; this.lamDraw(); this.broadcast(); }
-    else if (e === "lamhint") { if (!isHost || this.gmode !== "lamma" || this.phase !== "play" || !this.lam) return; this.lam.hint = true; this.broadcast(); }
-    else if (e === "lamshow") { if (!isHost || this.gmode !== "lamma" || this.phase !== "play" || !this.lam) return; this.lam.shown = !this.lam.shown; this.broadcast(); }
+    else if (e === "lamnext") { if (!isHost || this.gmode !== "lamma" || this.phase !== "play") return; this.clearTimer(); this.lamDraw(); this.broadcast(); }
+    else if (e === "lamok") { if (!isHost || this.gmode !== "lamma" || this.phase !== "play") return; this.lamJudge("ok"); }
+    else if (e === "lamno") { if (!isHost || this.gmode !== "lamma" || this.phase !== "play") return; this.lamJudge("no"); }
+    else if (e === "lamcancel") { if (!isHost || this.gmode !== "lamma" || this.phase !== "play") return; this.lamJudge("cancel"); }
+    else if (e === "lamhint2") { if (!isHost || this.gmode !== "lamma" || this.phase !== "play" || !this.lam) return; this.lam.hintPub = !this.lam.hintPub; this.broadcast(); }
+    else if (e === "lamtime") { if (!isHost || this.gmode !== "lamma" || this.phase !== "play") return; const L = this.lam; if (!L || !L.buzzed) return; L.deadline += 5000; L.phaseMs += 5000; const n = L.n, tk = L.buzzed; this.clearTimer(); this.timer = setTimeout(() => this.lamTimeout(n, tk), Math.max(1000, L.deadline - Date.now())); this.broadcast(); }
     else if (e === "lamscore") { if (!isHost || this.gmode !== "lamma" || this.phase !== "play") return; const t = this.find(d.token); const h0 = this.host(); if (!t || t === p || t.bot || (h0 && t.token === h0.token)) return; const dd = d.d > 0 ? 1 : -1; t.score = Math.max(0, t.score + dd); if (dd > 0) t.correct++; if (t.score >= this.lamTarget()) return this.endLam(); this.broadcast(); }
     else if (e === "ping") { this.send(ctx, "pong", {}); }
   }
@@ -525,6 +528,7 @@ export class Room extends DurableObject {
     this.players = this.players.filter((x) => x !== p); this.socks.delete(p.token); this.lockedOut.delete(p.token);
     if (!this.players.some((x) => !x.bot)) return this.stopAll();
     this.fixHost(); if (this.phase === "answering" && this.buzzed === p.token) this.reveal({ player: p, choice: null, timeout: true });
+    if (this.gmode === "lamma" && this.lam && this.lam.buzzed === p.token) { this.lam.buzzed = null; this.lam.deadline = 0; this.lam.phaseMs = 0; this.clearTimer(); }
     this.broadcast(); this.report();
   }
   fixHost() { if (!this.host()) { const n = this.players.find((x) => !x.bot && x.online !== false); if (n) { this.players.forEach((x) => { x.isHost = false; }); n.isHost = true; } } }
@@ -582,9 +586,10 @@ export class Room extends DurableObject {
       deadline: this.deadline, phaseMs: this.phaseMs || 0 };
     snap.gmode = this.gmode; const hh = this.host(); snap.hostT = hh ? hh.token : "";
     if (this.gmode === "lamma" && this.phase === "play") {
-      const L = this.lam;
-      snap.lam = L ? { n: L.n, c: L.c, q: L.q, t: L.t, items: L.items, hint: L.hint, shown: L.shown, hintTxt: L.hintTxt, a: L.shown ? L.a : undefined } : null;
-      snap.q = { index: L ? L.n : 1, total: 0, category: L ? L.c : "اللمة", text: L ? L.q : "" };
+      const L = this.lam, isH = !!me.isHost;
+      snap.lam = L ? { n: L.n, c: L.c, t: L.t, buzzed: L.buzzed, buzzedName: L.buzzed ? ((this.find(L.buzzed) || {}).name || "") : "", lockedMe: L.locked.includes(me.token), deadline: L.deadline || 0, phaseMs: L.phaseMs || 0, done: L.done || null, timeoutName: L.timeoutName || "", hintPub: !!L.hintPub, q: isH ? L.q : undefined, a: isH ? L.a : undefined, hintTxt: isH ? L.hintTxt : (L.hintPub ? L.hintTxt : undefined), items: isH ? L.items : undefined } : null;
+      snap.q = { index: L ? L.n : 1, total: 0, category: L ? L.c : "اللمة", text: isH && L ? L.q : "" };
+      if (L && L.deadline) { snap.deadline = L.deadline; snap.phaseMs = L.phaseMs; }
     }
     if (this.phase === "question" && this.lastWrong) snap.lastWrong = this.lastWrong;
     if (playing) snap.q = { index: this.qIndex + 1, total: this.order.length, category: q.c, text: q.q, rush: !!q.rush };
@@ -610,10 +615,44 @@ export class Room extends DurableObject {
     const h = qh(q.q); if (!this.seen.has(h)) { this.seen.add(h); this.servedH.push(h); }
     const na = norm(q.a).split(" ")[0] || "";
     const hintTxt = na ? "أول حرف: «" + na[0] + "» • عدد الحروف: " + na.length + (String(q.a).trim().indexOf(" ") >= 0 ? " • أكتر من كلمة" : "") : "";
-    this.lam = { n: (this.lam ? this.lam.n : 0) + 1, c: q.c, q: q.q, a: q.a, al: q.al || [], t: q.t === "ord" ? "ord" : q.t === "tf" ? "tf" : "mc", items: q.t === "ord" && q.items ? shuffle(q.items.slice()) : null, hint: false, shown: false, hintTxt };
+    this.lam = { n: (this.lam ? this.lam.n : 0) + 1, c: q.c, q: q.q, a: q.a, al: q.al || [], t: q.t === "ord" ? "ord" : q.t === "tf" ? "tf" : "mc", items: q.t === "ord" && q.items ? shuffle(q.items.slice()) : null, hintTxt, hintPub: false, buzzed: null, locked: [], deadline: 0, phaseMs: 0, done: null, timeoutName: "" };
+  }
+  lamBuzz(p) {
+    const L = this.lam; if (!L || this.phase !== "play" || p.isHost || p.bot) return;
+    if (L.buzzed || L.done || L.locked.includes(p.token)) return;
+    L.buzzed = p.token; L.timeoutName = "";
+    const ms = (this.at || 10) * 1000; L.deadline = Date.now() + ms; L.phaseMs = ms;
+    const n = L.n; this.clearTimer(); this.timer = setTimeout(() => this.lamTimeout(n, p.token), ms);
+    this.broadcast();
+  }
+  lamTimeout(n, token) {
+    const L = this.lam; if (!L || L.n !== n || L.buzzed !== token || this.phase !== "play") return;
+    const p = this.find(token);
+    if (p) { p.score = Math.max(0, p.score - 1); L.locked.push(token); L.timeoutName = p.name; }
+    L.buzzed = null; L.deadline = 0; L.phaseMs = 0;
+    this.broadcast();
+  }
+  lamJudge(kind) {
+    const L = this.lam; if (!L || !L.buzzed || this.phase !== "play") return;
+    const p = this.find(L.buzzed);
+    this.clearTimer();
+    if (kind === "cancel") { L.buzzed = null; L.deadline = 0; L.phaseMs = 0; this.broadcast(); return; }
+    if (kind === "ok") {
+      if (p) { p.score++; p.correct++; }
+      L.done = { name: p ? p.name : "", ok: true }; L.buzzed = null; L.deadline = 0; L.phaseMs = 0;
+      if (p && p.score >= this.lamTarget()) return this.endLam();
+      this.broadcast();
+      this.timer = setTimeout(() => { if (this.lam === L && this.phase === "play") { this.lamDraw(); this.broadcast(); } }, 3500);
+      return;
+    }
+    if (p) { p.score = Math.max(0, p.score - 1); L.locked.push(p.token); }
+    L.done = { name: p ? p.name : "", ok: false }; L.buzzed = null; L.deadline = 0; L.phaseMs = 0;
+    this.broadcast();
+    this.timer = setTimeout(() => { if (this.lam === L && this.phase === "play") { L.done = null; this.broadcast(); } }, 1500);
   }
   endLam() {
     this.phase = "final"; this.deadline = 0; this.votes.clear();
+    this.clearTimer();
     try { this.ctx.waitUntil(this.ctx.storage.put("seen", [...this.seen].slice(-5000))); } catch (e) {}
     const rows = []; for (const h of this.servedH) for (const p of this.players) if (!p.bot && p.uname) rows.push([p.uname, h]);
     this.servedH = []; if (rows.length) this.dirCall("/api/internal/seenadd", { rows }).catch(() => {});
