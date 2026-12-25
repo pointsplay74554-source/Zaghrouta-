@@ -295,7 +295,7 @@ export class Directory extends DurableObject {
       if (a === "aitest") {
         const cat = clean(b.cat, 20) || "معلومات عامة";
         const r = await geminiAsk(this.env, cat, AI_BATCH, "");
-        return json({ ok: !!r.ok, model: r.model || "", status: r.status || 0, error: r.ok ? "" : (r.error || "فشل"), ms: r.ms || 0, count: (r.items || []).length, sample: (r.items || []).slice(0, 5).map((q) => ({ q: q.q, a: q.a, w: q.w })), models: (r.models || []).slice(0, 15), modelsAll: (r.models || []).length, tried: r.tried || [] });
+        return json({ ok: !!r.ok, model: r.model || "", status: r.status || 0, error: r.ok ? "" : (r.error || "فشل"), ms: r.ms || 0, count: (r.items || []).length, sample: (r.items || []).slice(0, 5).map((q) => ({ q: q.q, a: q.a, w: q.w })), models: (r.models || []).slice(0, 15), modelsAll: (r.models || []).length, tried: r.tried || [], note: r.note || "", trail: (r.trail || []).slice(-8) });
       }
       if (a === "stats") {
         const c = (q, ...x) => this.sql.exec(q, ...x).toArray()[0].n;
@@ -426,27 +426,27 @@ async function geminiModels(env, force) {
   }
 }
 function rankModels(list) {
-  const score = (n) => {
-    const s = String(n).toLowerCase();
-    if (/embedding|aqa|image|imagen|tts|veo|live|audio|native|guard|vision-only/.test(s)) return -1;
-    const ver = s.match(/gemini-(\d+)(?:\.(\d+))?/) || [];
-    const v = ver[1] ? parseInt(ver[1], 10) * 10 + parseInt(ver[2] || "0", 10) : 0;
-    let sc = v * 100;
-    if (s.indexOf("flash") >= 0) sc += 1000;
-    else if (s.indexOf("pro") >= 0) sc += 300;
-    else sc += 100;
-    if (s.indexOf("lite") >= 0) sc -= 40;
-    if (s.indexOf("thinking") >= 0) sc -= 30;
-    if (/preview|exp|experimental/.test(s)) sc -= 15;
-    if (s.indexOf("latest") >= 0) sc += 8;
-    return sc;
+  const bad = /tts|image|imagen|veo|embedding|aqa|customtools|live|native-audio|native_audio|gemma/i;
+  const isPrev = (x) => /preview|exp|experimental/.test(x);
+  const tier = (x) => {
+    if (bad.test(x)) return -1;
+    if (x === "gemini-2.5-flash") return 100;
+    if (x === "gemini-2.5-flash-lite") return 96;
+    if (x === "gemini-flash-latest") return 92;
+    if (x === "gemini-flash-lite-latest") return 88;
+    if (x === "gemini-2.5-pro") return 84;
+    if (isPrev(x)) return x.indexOf("flash-lite") >= 0 ? 11 : x.indexOf("flash") >= 0 ? 12 : 10;
+    if (x.indexOf("flash") >= 0) return 70;
+    if (x.indexOf("pro") >= 0) return 60;
+    return 50;
   };
-  return list.map((n) => [score(n), n]).filter((x) => x[0] >= 0).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+  const ver = (x) => { const m = x.match(/(\d+)(?:\.(\d+))?/); return m ? parseInt(m[1], 10) * 10 + parseInt(m[2] || "0", 10) : 0; };
+  return list.map((n) => [tier(n), ver(n), n]).filter((x) => x[0] >= 0).sort((a, b) => b[0] - a[0] || b[1] - a[1] || (a[2] < b[2] ? -1 : 1)).map((x) => x[2]);
 }
 async function geminiAsk(env, cat, n, prefer) {
   const t0 = Date.now();
   const key = env && env.GEMINI_API_KEY;
-  if (!key) return { ok: false, error: "GEMINI_API_KEY مش متظبط في Cloudflare", status: 0, items: [], models: [], tried: [], ms: 0 };
+  if (!key) return { ok: false, error: "GEMINI_API_KEY مش متظبط في Cloudflare", status: 0, items: [], models: [], tried: [], trail: [], note: "", ms: 0 };
   n = Math.max(5, Math.min(30, n || AI_BATCH));
   const lm = await geminiModels(env);
   const cands = [];
@@ -454,26 +454,25 @@ async function geminiAsk(env, cat, n, prefer) {
   push(prefer);
   if (lm.ok) for (const m of rankModels(lm.models)) push(m);
   for (const m of FALLBACK_MODELS) push(m);
-  const tried = cands.slice(0, 5);
+  const tried = cands.slice(0, 6);
   const prompt = "اكتب " + n + " سؤال اختيار من متعدد بالعربي بلغة مصرية بسيطة في فئة \"" + cat + "\" للعبة أسئلة عائلية. الشروط: أسئلة متنوعة الصعوبة، مش تافهة ولا مستحيلة، الاختيارات الغلط مقنعة ومنطقية ومن نفس النوع، بدون تكرار، ولكل سؤال إجابة واحدة صحيحة قصيرة. رد بصيغة JSON فقط بدون أي نص زيادة: مصفوفة عناصرها {\"q\": السؤال, \"a\": الإجابة الصحيحة, \"w\": [ثلاث إجابات غلط], \"d\": صعوبة من 1 إلى 3}";
-  let last = { ok: false, error: lm.error || "مفيش موديل متاح", status: lm.status || 0, items: [], models: lm.models, tried, ms: 0 };
-  for (const mo of tried) {
+  const trail = [];
+  const busy = new Set();
+  const attempt = async (mo) => {
     try {
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 25000);
       const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + mo + ":generateContent?key=" + key, { method: "POST", headers: { "content-type": "application/json" }, signal: ctl.signal, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.9 } }) });
       clearTimeout(to);
       if (!r.ok) {
         let msg = "HTTP " + r.status; try { const eb = await r.json(); if (eb && eb.error && eb.error.message) msg = eb.error.message; } catch (e) {}
-        last = { ok: false, model: mo, status: r.status, error: msg, items: [], models: lm.models, tried, ms: Date.now() - t0 };
-        if (r.status === 404 || r.status === 400) continue;
-        return last;
+        return { ok: false, model: mo, status: r.status, error: msg, items: [] };
       }
       const j = await r.json();
       const parts = ((((j.candidates || [])[0] || {}).content || {}).parts) || [];
       const raw = parts[0] && parts[0].text ? parts[0].text : "";
       const i = raw.indexOf("["), k = raw.lastIndexOf("]");
-      if (i < 0 || k <= i) return { ok: false, model: mo, status: 200, error: "الرد مش JSON", items: [], models: lm.models, tried, ms: Date.now() - t0 };
-      let arr; try { arr = JSON.parse(raw.slice(i, k + 1)); } catch (e) { return { ok: false, model: mo, status: 200, error: "JSON غلط", items: [], models: lm.models, tried, ms: Date.now() - t0 }; }
+      if (i < 0 || k <= i) return { ok: false, model: mo, status: 200, error: "الرد مش JSON", items: [] };
+      let arr; try { arr = JSON.parse(raw.slice(i, k + 1)); } catch (e) { return { ok: false, model: mo, status: 200, error: "JSON غلط", items: [] }; }
       const ok = [];
       for (const it of Array.isArray(arr) ? arr : []) {
         const q = clean(it.q, 200), a = clean(it.a, 80), w = (Array.isArray(it.w) ? it.w : []).map((x) => clean(x, 80)).filter(Boolean).slice(0, 3);
@@ -482,11 +481,39 @@ async function geminiAsk(env, cat, n, prefer) {
         const na = norm(a); if (w.some((x) => norm(x) === na) || new Set(w.map((x) => norm(x))).size !== 3) continue;
         ok.push({ c: cat, d, q, a, w, k: 0 });
       }
-      return { ok: ok.length > 0, model: mo, status: 200, error: ok.length ? "" : "مفيش أسئلة صالحة في الرد", items: ok, models: lm.models, tried, ms: Date.now() - t0 };
+      if (!ok.length) return { ok: false, model: mo, status: 200, error: "مفيش أسئلة صالحة في الرد", items: [] };
+      return { ok: true, model: mo, status: 200, error: "", items: ok };
     } catch (e) {
-      last = { ok: false, model: mo, status: 0, error: String((e && e.message) || e), items: [], models: lm.models, tried, ms: Date.now() - t0 };
+      return { ok: false, model: mo, status: 0, error: String((e && e.message) || e), items: [] };
     }
+  };
+  const noteOf = (t) => {
+    const parts = [];
+    for (const x of t) if (x.status === 503) parts.push("503 على " + x.model + " (جوجل عندها ضغط عالي) — جرّبت اللي بعده");
+    for (const x of t) if (x.status === 429) parts.push("429 على " + x.model + " (حد الاستخدام) — جرّبت اللي بعده");
+    return parts.slice(0, 4).join(" • ");
+  };
+  let last = { ok: false, error: lm.error || "مفيش موديل متاح", status: lm.status || 0, items: [], models: lm.models, tried, trail, note: "", ms: 0 };
+  for (let pass = 0; pass < 2; pass++) {
+    let sawBusy = false;
+    for (const mo of tried) {
+      if (pass === 1 && !busy.has(mo)) continue;
+      const res = await attempt(mo);
+      trail.push({ model: mo, status: res.status, error: res.error || "" });
+      if (res.ok) return { ok: true, model: res.model, status: 200, error: "", items: res.items, models: lm.models, tried, trail, note: noteOf(trail), ms: Date.now() - t0 };
+      last = { ok: false, model: res.model, status: res.status, error: res.error, items: [], models: lm.models, tried, trail: trail.slice(), note: noteOf(trail), ms: Date.now() - t0 };
+      if (res.status === 503 || res.status === 429) { busy.add(mo); sawBusy = true; continue; }
+      if (res.status === 404 || res.status === 400) continue;
+      if (res.status === 401 || res.status === 403) return last;
+      if (res.status === 200) continue;
+      return last;
+    }
+    if (pass === 0 && sawBusy) { await new Promise((r) => setTimeout(r, 900)); continue; }
+    break;
   }
+  if (!last.note) last.note = noteOf(trail);
+  if (last.status === 503) last.note = (last.note ? last.note + " • " : "") + "جوجل مشغولة دلوقتي (503) — جرّب تاني بعد شوية";
+  if (last.status === 429) last.note = (last.note ? last.note + " • " : "") + "وصلت لحد الاستخدام (429) — جرّب تاني بعد شوية";
   return last;
 }
 const qh = (t) => { const s = norm(String(t || "")); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return "q" + h.toString(36); };
@@ -877,6 +904,7 @@ export class Room extends DurableObject {
       const res = await Promise.all(jobs);
       for (const r of res) {
         if (!r.ok && (r.status === 429 || r.status === 403 || r.status === 401)) this.aistop = true;
+        if (!r.ok && r.status === 503) { this.aibusy503 = (this.aibusy503 | 0) + 1; if (this.aibusy503 >= 2) this.aistop = true; }
         if (r.ok && r.model) this.aiModel = r.model;
         if (r.items && r.items.length) this.aiMerge(r.items);
       }
