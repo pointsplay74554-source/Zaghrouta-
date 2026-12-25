@@ -294,8 +294,8 @@ export class Directory extends DurableObject {
       if (a === "logout") { this.sql.exec("DELETE FROM adm WHERE tok=?", req.headers.get("x-admin")); return json({ ok: true }); }
       if (a === "aitest") {
         const cat = clean(b.cat, 20) || "معلومات عامة";
-        const r = await geminiAsk(this.env, cat, AI_BATCH);
-        return json({ ok: !!r.ok, model: r.model || "", status: r.status || 0, error: r.ok ? "" : (r.error || "فشل"), ms: r.ms || 0, count: (r.items || []).length, sample: (r.items || []).slice(0, 5).map((q) => ({ q: q.q, a: q.a, w: q.w })) });
+        const r = await geminiAsk(this.env, cat, AI_BATCH, "");
+        return json({ ok: !!r.ok, model: r.model || "", status: r.status || 0, error: r.ok ? "" : (r.error || "فشل"), ms: r.ms || 0, count: (r.items || []).length, sample: (r.items || []).slice(0, 5).map((q) => ({ q: q.q, a: q.a, w: q.w })), models: (r.models || []).slice(0, 15), modelsAll: (r.models || []).length, tried: r.tried || [] });
       }
       if (a === "stats") {
         const c = (q, ...x) => this.sql.exec(q, ...x).toArray()[0].n;
@@ -400,22 +400,71 @@ function genEmo() { const e = EMO[rint(EMO.length)], o = shuffle([e[1]].concat(s
 /* ---------- AI (Gemini) ---------- */
 const AI_PER_CAT = 50, AI_START_WAIT = 20000, AI_MAX_CALLS = 26, AI_BATCH = 25;
 const AI_SKIP_CATS = ["إيموجي فيلم", "إيموجي أغنية", "كمّل المثل"];
-async function geminiAsk(env, cat, n) {
+const FALLBACK_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"];
+let MODEL_CACHE = { at: 0, ok: false, models: [], error: "", status: 0 };
+async function geminiModels(env, force) {
+  const key = env && env.GEMINI_API_KEY;
+  if (!key) return { ok: false, models: [], error: "GEMINI_API_KEY مش متظبط في Cloudflare", status: 0 };
+  const now = Date.now();
+  if (!force && MODEL_CACHE.at && now - MODEL_CACHE.at < 6 * 3600e3) return MODEL_CACHE;
+  try {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 15000);
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=" + key, { method: "GET", signal: ctl.signal });
+    clearTimeout(to);
+    if (!r.ok) {
+      let msg = "HTTP " + r.status; try { const eb = await r.json(); if (eb && eb.error && eb.error.message) msg = eb.error.message; } catch (e) {}
+      MODEL_CACHE = { at: now, ok: false, models: [], error: msg, status: r.status };
+      return MODEL_CACHE;
+    }
+    const j = await r.json();
+    const models = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).indexOf("generateContent") >= 0).map((m) => String(m.name || "").replace(/^models\//, "")).filter(Boolean);
+    MODEL_CACHE = { at: now, ok: models.length > 0, models, error: models.length ? "" : "المفتاح مش شايف موديلات generateContent", status: 200 };
+    return MODEL_CACHE;
+  } catch (e) {
+    MODEL_CACHE = { at: now, ok: false, models: [], error: String((e && e.message) || e), status: 0 };
+    return MODEL_CACHE;
+  }
+}
+function rankModels(list) {
+  const score = (n) => {
+    const s = String(n).toLowerCase();
+    if (/embedding|aqa|image|imagen|tts|veo|live|audio|native|guard|vision-only/.test(s)) return -1;
+    const ver = s.match(/gemini-(\d+)(?:\.(\d+))?/) || [];
+    const v = ver[1] ? parseInt(ver[1], 10) * 10 + parseInt(ver[2] || "0", 10) : 0;
+    let sc = v * 100;
+    if (s.indexOf("flash") >= 0) sc += 1000;
+    else if (s.indexOf("pro") >= 0) sc += 300;
+    else sc += 100;
+    if (s.indexOf("lite") >= 0) sc -= 40;
+    if (s.indexOf("thinking") >= 0) sc -= 30;
+    if (/preview|exp|experimental/.test(s)) sc -= 15;
+    if (s.indexOf("latest") >= 0) sc += 8;
+    return sc;
+  };
+  return list.map((n) => [score(n), n]).filter((x) => x[0] >= 0).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+}
+async function geminiAsk(env, cat, n, prefer) {
   const t0 = Date.now();
   const key = env && env.GEMINI_API_KEY;
-  if (!key) return { ok: false, error: "GEMINI_API_KEY مش متظبط في Cloudflare", status: 0, items: [], ms: 0 };
+  if (!key) return { ok: false, error: "GEMINI_API_KEY مش متظبط في Cloudflare", status: 0, items: [], models: [], tried: [], ms: 0 };
   n = Math.max(5, Math.min(30, n || AI_BATCH));
+  const lm = await geminiModels(env);
+  const cands = [];
+  const push = (m) => { if (m && cands.indexOf(m) < 0) cands.push(m); };
+  push(prefer);
+  if (lm.ok) for (const m of rankModels(lm.models)) push(m);
+  for (const m of FALLBACK_MODELS) push(m);
+  const tried = cands.slice(0, 5);
   const prompt = "اكتب " + n + " سؤال اختيار من متعدد بالعربي بلغة مصرية بسيطة في فئة \"" + cat + "\" للعبة أسئلة عائلية. الشروط: أسئلة متنوعة الصعوبة، مش تافهة ولا مستحيلة، الاختيارات الغلط مقنعة ومنطقية ومن نفس النوع، بدون تكرار، ولكل سؤال إجابة واحدة صحيحة قصيرة. رد بصيغة JSON فقط بدون أي نص زيادة: مصفوفة عناصرها {\"q\": السؤال, \"a\": الإجابة الصحيحة, \"w\": [ثلاث إجابات غلط], \"d\": صعوبة من 1 إلى 3}";
-  const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
-  let last = { ok: false, error: "فشل", status: 0, items: [], ms: 0 };
-  for (const mo of models) {
+  let last = { ok: false, error: lm.error || "مفيش موديل متاح", status: lm.status || 0, items: [], models: lm.models, tried, ms: 0 };
+  for (const mo of tried) {
     try {
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 25000);
       const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + mo + ":generateContent?key=" + key, { method: "POST", headers: { "content-type": "application/json" }, signal: ctl.signal, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.9 } }) });
       clearTimeout(to);
       if (!r.ok) {
         let msg = "HTTP " + r.status; try { const eb = await r.json(); if (eb && eb.error && eb.error.message) msg = eb.error.message; } catch (e) {}
-        last = { ok: false, model: mo, status: r.status, error: msg, items: [], ms: Date.now() - t0 };
+        last = { ok: false, model: mo, status: r.status, error: msg, items: [], models: lm.models, tried, ms: Date.now() - t0 };
         if (r.status === 404 || r.status === 400) continue;
         return last;
       }
@@ -423,8 +472,8 @@ async function geminiAsk(env, cat, n) {
       const parts = ((((j.candidates || [])[0] || {}).content || {}).parts) || [];
       const raw = parts[0] && parts[0].text ? parts[0].text : "";
       const i = raw.indexOf("["), k = raw.lastIndexOf("]");
-      if (i < 0 || k <= i) return { ok: false, model: mo, status: 200, error: "الرد مش JSON", items: [], ms: Date.now() - t0 };
-      let arr; try { arr = JSON.parse(raw.slice(i, k + 1)); } catch (e) { return { ok: false, model: mo, status: 200, error: "JSON غلط", items: [], ms: Date.now() - t0 }; }
+      if (i < 0 || k <= i) return { ok: false, model: mo, status: 200, error: "الرد مش JSON", items: [], models: lm.models, tried, ms: Date.now() - t0 };
+      let arr; try { arr = JSON.parse(raw.slice(i, k + 1)); } catch (e) { return { ok: false, model: mo, status: 200, error: "JSON غلط", items: [], models: lm.models, tried, ms: Date.now() - t0 }; }
       const ok = [];
       for (const it of Array.isArray(arr) ? arr : []) {
         const q = clean(it.q, 200), a = clean(it.a, 80), w = (Array.isArray(it.w) ? it.w : []).map((x) => clean(x, 80)).filter(Boolean).slice(0, 3);
@@ -433,9 +482,9 @@ async function geminiAsk(env, cat, n) {
         const na = norm(a); if (w.some((x) => norm(x) === na) || new Set(w.map((x) => norm(x))).size !== 3) continue;
         ok.push({ c: cat, d, q, a, w, k: 0 });
       }
-      return { ok: ok.length > 0, model: mo, status: 200, error: ok.length ? "" : "مفيش أسئلة صالحة في الرد", items: ok, ms: Date.now() - t0 };
+      return { ok: ok.length > 0, model: mo, status: 200, error: ok.length ? "" : "مفيش أسئلة صالحة في الرد", items: ok, models: lm.models, tried, ms: Date.now() - t0 };
     } catch (e) {
-      last = { ok: false, model: mo, status: 0, error: String((e && e.message) || e), items: [], ms: Date.now() - t0 };
+      last = { ok: false, model: mo, status: 0, error: String((e && e.message) || e), items: [], models: lm.models, tried, ms: Date.now() - t0 };
     }
   }
   return last;
@@ -465,8 +514,8 @@ export class Room extends DurableObject {
     super(ctx, env); this.env = env;
     this.players = []; this.phase = "lobby"; this.order = []; this.qIndex = -1; this.deadline = 0; this.phaseMs = 0;
     this.buzzed = null; this.lockedOut = new Set(); this.chosen = null; this.lastWrong = null; this.timer = null; this.botTimers = [];
-    this.hidden = []; this.cat = "الكل"; this.diff = 0; this.mode = "quiz"; this.nq = 12; this.at = 10; this.rs = null; this.pub = false; this.code = ""; this.seq = 0; this.socks = new Map(); this.chat = []; this.votes = new Set(); this.amode = "mc"; this.target = 0; this.seen = new Set(); this.servedH = []; this.aiq = []; this.review = null; this.gmode = "buzz"; this.lam = null; this.aibusy = new Set(); this.aistop = false; this.aicalls = 0; this.starting = false; this._bankH = null;
-    this.ctx.blockConcurrencyWhile(async () => { try { const sv = await this.ctx.storage.get("seen"); if (Array.isArray(sv)) this.seen = new Set(sv); const aq = await this.ctx.storage.get("aiq"); if (Array.isArray(aq)) this.aiq = aq; try { const all = await this.ctx.storage.list({ prefix: "aiq:" }); const have = new Set(this.aiq.map((q) => qh(q.q))); for (const v of all.values()) { if (!Array.isArray(v)) continue; for (const q of v) { if (!q || !q.q) continue; const h = qh(q.q); if (!have.has(h)) { have.add(h); this.aiq.push(q); } } } } catch (e2) {} } catch (e) {} });
+    this.hidden = []; this.cat = "الكل"; this.diff = 0; this.mode = "quiz"; this.nq = 12; this.at = 10; this.rs = null; this.pub = false; this.code = ""; this.seq = 0; this.socks = new Map(); this.chat = []; this.votes = new Set(); this.amode = "mc"; this.target = 0; this.seen = new Set(); this.servedH = []; this.aiq = []; this.review = null; this.gmode = "buzz"; this.lam = null; this.aibusy = new Set(); this.aistop = false; this.aicalls = 0; this.starting = false; this._bankH = null; this.aiModel = "";
+    this.ctx.blockConcurrencyWhile(async () => { try { const sv = await this.ctx.storage.get("seen"); if (Array.isArray(sv)) this.seen = new Set(sv); const aq = await this.ctx.storage.get("aiq"); if (Array.isArray(aq)) this.aiq = aq; const am = await this.ctx.storage.get("aimodel"); if (typeof am === "string") this.aiModel = am; try { const all = await this.ctx.storage.list({ prefix: "aiq:" }); const have = new Set(this.aiq.map((q) => qh(q.q))); for (const v of all.values()) { if (!Array.isArray(v)) continue; for (const q of v) { if (!q || !q.q) continue; const h = qh(q.q); if (!have.has(h)) { have.add(h); this.aiq.push(q); } } } } catch (e2) {} } catch (e) {} });
   }
   async fetch(req) {
     const url = new URL(req.url); this.code = clean(url.searchParams.get("room"), 8).toUpperCase();
@@ -824,19 +873,22 @@ export class Room extends DurableObject {
     try {
       if (this.aiCount(cat) >= want) return this.aiCount(cat);
       const jobs = [];
-      for (let i = 0; i < 2 && this.aicalls < AI_MAX_CALLS; i++) { this.aicalls++; jobs.push(geminiAsk(this.env, cat, AI_BATCH)); }
+      for (let i = 0; i < 2 && this.aicalls < AI_MAX_CALLS; i++) { this.aicalls++; jobs.push(geminiAsk(this.env, cat, AI_BATCH, this.aiModel)); }
       const res = await Promise.all(jobs);
       for (const r of res) {
         if (!r.ok && (r.status === 429 || r.status === 403 || r.status === 401)) this.aistop = true;
+        if (r.ok && r.model) this.aiModel = r.model;
         if (r.items && r.items.length) this.aiMerge(r.items);
       }
+      if (this.aiModel) { try { await this.ctx.storage.put("aimodel", this.aiModel); } catch (e) {} }
       await this.aiSaveCat(cat);
       while (this.aiCount(cat) < want && !this.aistop && this.aicalls < AI_MAX_CALLS) {
         await new Promise((r) => setTimeout(r, 3200));
         this.aicalls++;
-        const r = await geminiAsk(this.env, cat, AI_BATCH);
+        const r = await geminiAsk(this.env, cat, AI_BATCH, this.aiModel);
         if (!r.ok) { if (r.status === 429 || r.status === 403 || r.status === 401) this.aistop = true; break; }
         if (!r.items || !r.items.length) break;
+        if (r.model) { this.aiModel = r.model; try { await this.ctx.storage.put("aimodel", this.aiModel); } catch (e) {} }
         const add = this.aiMerge(r.items);
         await this.aiSaveCat(cat);
         if (!add) break;
