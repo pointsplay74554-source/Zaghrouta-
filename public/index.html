@@ -357,6 +357,10 @@
   body.lp input::placeholder{color:#9c8fb8}
   body.lp .gtop .gt{color:#2d1a4e}
   body.lp .waiting .status{color:#3b1366}
+.catbar{display:none;gap:8px;overflow-x:auto;min-width:0;max-width:100%;padding:6px 2px 8px;margin:0 -2px;scrollbar-width:none;box-sizing:border-box}
+.catbar::-webkit-scrollbar{display:none}
+.catbar .cchip{flex:0 0 auto;white-space:nowrap;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:800;color:inherit;cursor:pointer;font-family:inherit}
+.catbar .cchip.on{background:linear-gradient(135deg,rgba(var(--rgb),.45),rgba(var(--rgb2),.45));border-color:rgba(255,255,255,.55)}
 </style>
 <div id="splash"><div class="sp-logo">زغروطة</div><div class="sp-e">🎉</div><div class="sp-bar"><i></i></div></div>
 <script>
@@ -429,6 +433,7 @@ window.addEventListener("error", function () { setTimeout(window.__splashOff, 12
       <button class="pill" id="helpBtn" style="border:0;cursor:pointer">؟</button>
       <button class="pill" id="leaveBtn3" style="border:0;cursor:pointer">🚪 اخرج</button>
     </div>
+    <div class="catbar"></div>
     <div class="timer"><i id="tbar"></i></div>
     <div class="qcard" id="qcard"><div class="qtext" id="qtext">…</div></div>
     <div id="playArea" style="display:flex;flex-direction:column;justify-content:center;flex:1"></div>
@@ -453,6 +458,7 @@ window.addEventListener("error", function () { setTimeout(window.__splashOff, 12
       <button class="pill" id="lamHelp" style="border:0;cursor:pointer">؟</button>
       <button class="pill" id="lamLeave" style="border:0;cursor:pointer">🚪 اخرج</button>
     </div>
+    <div class="catbar"></div>
     <div id="lamBody" style="display:flex;flex-direction:column;flex:1;overflow-y:auto"></div>
   </section>
 
@@ -989,6 +995,34 @@ try{if(window.ZG_Q&&window.ZG_Q.length)BANK.push(...ZG_Q);}catch(e){}
     $("#lobbyMsg").textContent = lamOn ? "👨‍👩‍👧 اللمة: إنت المضيف — موبايلك بيعرض السؤال وإنت بتدي النقط، وكل واحد يلعب من موبايله 📱" + ((s.target | 0) === 0 ? " (من غير هدف هنلعب لحد ١٠ صح)" : "") : s.players.length < 2 ? "ضيف صاحبك بالاسم أو ضيف بوت 👥" : "كلهم جاهزين؟ ياللا نبدأ 🔥";
   }
 
+  let catListCache = null;
+  function catListAll() {
+    if (catListCache) return catListCache;
+    const cnt = {}; BANK.forEach((q) => { cnt[q.c] = (cnt[q.c] || 0) + 1; });
+    catListCache = ["الكل"].concat(Object.keys(cnt).filter((c) => c !== "الكل" && cnt[c] >= 4).sort((a, b) => cnt[b] - cnt[a]));
+    return catListCache;
+  }
+  function drawCatBar(s) {
+    const bars = document.querySelectorAll(".catbar");
+    if (!bars.length) return;
+    const live = s && s.online && s.you && s.you.isHost && (s.phase === "question" || s.phase === "answering" || s.phase === "reveal" || (s.gmode === "lamma" && s.phase === "play")) && (s.gmode === "lamma" || s.mode === "quiz" || s.mode === "mix");
+    const cur = (s && s.cat) || "الكل";
+    let cats = catListAll();
+    if (cats.indexOf(cur) < 0) cats = cats.concat([cur]);
+    const sig = cats.join("|") + "#" + cur;
+    for (const bar of bars) {
+      bar.style.display = live ? "flex" : "none";
+      if (!live) continue;
+      if (bar.dataset.sig === sig) continue;
+      bar.dataset.sig = sig;
+      bar.innerHTML = cats.map((c) => '<button class="cchip' + (c === cur ? " on" : "") + '" data-c="' + esc(c) + '">' + (CAT_ICON[c] || "🎲") + " " + esc(c) + "</button>").join("");
+      bar.querySelectorAll(".cchip").forEach((b) => {
+        b.onclick = () => { audio(); sndPop(); socket.emit("setcat", { cat: b.dataset.c }); };
+      });
+      const on = bar.querySelector(".cchip.on");
+      if (on && on.scrollIntoView) { try { on.scrollIntoView({ inline: "center", block: "nearest" }); } catch (e) {} }
+    }
+  }
   function renderPlay(s) {
     $("#qnum").textContent = "سؤال " + arNum(s.q.index) + "/" + arNum(s.q.total);
     $("#cat").textContent = (CAT_ICON[s.q.category] || "") + " " + s.q.category;
@@ -1103,6 +1137,7 @@ try{if(window.ZG_Q&&window.ZG_Q.length)BANK.push(...ZG_Q);}catch(e){}
 
   let lastLamBuzz = "", lastLamDone = "";
   function renderLam(s) {
+    drawCatBar(s);
     const lam = s.lam || {};
     const isH = !!s.you.isHost;
     $("#qnum").textContent = "سؤال " + arNum(lam.n || 1);
