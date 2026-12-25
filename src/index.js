@@ -292,6 +292,11 @@ export class Directory extends DurableObject {
       if (!this.adminOk(req)) return json({ error: "سجّل دخول الأدمن" }, 401);
       const a = p.slice(11);
       if (a === "logout") { this.sql.exec("DELETE FROM adm WHERE tok=?", req.headers.get("x-admin")); return json({ ok: true }); }
+      if (a === "aitest") {
+        const cat = clean(b.cat, 20) || "معلومات عامة";
+        const r = await geminiAsk(this.env, cat, AI_BATCH);
+        return json({ ok: !!r.ok, model: r.model || "", status: r.status || 0, error: r.ok ? "" : (r.error || "فشل"), ms: r.ms || 0, count: (r.items || []).length, sample: (r.items || []).slice(0, 5).map((q) => ({ q: q.q, a: q.a, w: q.w })) });
+      }
       if (a === "stats") {
         const c = (q, ...x) => this.sql.exec(q, ...x).toArray()[0].n;
         const live = [...this.rooms.values()].filter((r) => now - r.t < 60000);
@@ -391,6 +396,50 @@ function genScr() {
   return rush("رتّب الحروف", "الحروف مبعثرة: " + sc.join(" ") + " — الكلمة إيه؟", o, o.indexOf(w), "", 16000);
 }
 function genEmo() { const e = EMO[rint(EMO.length)], o = shuffle([e[1]].concat(shuffle(EMO.filter((x) => x !== e)).slice(0, 3).map((x) => x[1]))); return rush("خمّن من الإيموجي", e[0] + "  ← إيه ده؟", o, o.indexOf(e[1]), "", 14000); }
+
+/* ---------- AI (Gemini) ---------- */
+const AI_PER_CAT = 50, AI_START_WAIT = 20000, AI_MAX_CALLS = 26, AI_BATCH = 25;
+const AI_SKIP_CATS = ["إيموجي فيلم", "إيموجي أغنية", "كمّل المثل"];
+async function geminiAsk(env, cat, n) {
+  const t0 = Date.now();
+  const key = env && env.GEMINI_API_KEY;
+  if (!key) return { ok: false, error: "GEMINI_API_KEY مش متظبط في Cloudflare", status: 0, items: [], ms: 0 };
+  n = Math.max(5, Math.min(30, n || AI_BATCH));
+  const prompt = "اكتب " + n + " سؤال اختيار من متعدد بالعربي بلغة مصرية بسيطة في فئة \"" + cat + "\" للعبة أسئلة عائلية. الشروط: أسئلة متنوعة الصعوبة، مش تافهة ولا مستحيلة، الاختيارات الغلط مقنعة ومنطقية ومن نفس النوع، بدون تكرار، ولكل سؤال إجابة واحدة صحيحة قصيرة. رد بصيغة JSON فقط بدون أي نص زيادة: مصفوفة عناصرها {\"q\": السؤال, \"a\": الإجابة الصحيحة, \"w\": [ثلاث إجابات غلط], \"d\": صعوبة من 1 إلى 3}";
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+  let last = { ok: false, error: "فشل", status: 0, items: [], ms: 0 };
+  for (const mo of models) {
+    try {
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 25000);
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + mo + ":generateContent?key=" + key, { method: "POST", headers: { "content-type": "application/json" }, signal: ctl.signal, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.9 } }) });
+      clearTimeout(to);
+      if (!r.ok) {
+        let msg = "HTTP " + r.status; try { const eb = await r.json(); if (eb && eb.error && eb.error.message) msg = eb.error.message; } catch (e) {}
+        last = { ok: false, model: mo, status: r.status, error: msg, items: [], ms: Date.now() - t0 };
+        if (r.status === 404 || r.status === 400) continue;
+        return last;
+      }
+      const j = await r.json();
+      const parts = ((((j.candidates || [])[0] || {}).content || {}).parts) || [];
+      const raw = parts[0] && parts[0].text ? parts[0].text : "";
+      const i = raw.indexOf("["), k = raw.lastIndexOf("]");
+      if (i < 0 || k <= i) return { ok: false, model: mo, status: 200, error: "الرد مش JSON", items: [], ms: Date.now() - t0 };
+      let arr; try { arr = JSON.parse(raw.slice(i, k + 1)); } catch (e) { return { ok: false, model: mo, status: 200, error: "JSON غلط", items: [], ms: Date.now() - t0 }; }
+      const ok = [];
+      for (const it of Array.isArray(arr) ? arr : []) {
+        const q = clean(it.q, 200), a = clean(it.a, 80), w = (Array.isArray(it.w) ? it.w : []).map((x) => clean(x, 80)).filter(Boolean).slice(0, 3);
+        let d = it.d | 0; if (d < 1 || d > 3) d = 2;
+        if (!q || !a || w.length !== 3) continue;
+        const na = norm(a); if (w.some((x) => norm(x) === na) || new Set(w.map((x) => norm(x))).size !== 3) continue;
+        ok.push({ c: cat, d, q, a, w, k: 0 });
+      }
+      return { ok: ok.length > 0, model: mo, status: 200, error: ok.length ? "" : "مفيش أسئلة صالحة في الرد", items: ok, ms: Date.now() - t0 };
+    } catch (e) {
+      last = { ok: false, model: mo, status: 0, error: String((e && e.message) || e), items: [], ms: Date.now() - t0 };
+    }
+  }
+  return last;
+}
 const qh = (t) => { const s = norm(String(t || "")); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return "q" + h.toString(36); };
 const FW = new Set(["في", "من", "علي", "الي", "عن", "ان", "هو", "هي", "ده", "دي", "اللي", "التي", "الذي", "ولا", "او", "ثم", "ما", "لا", "لم", "لن", "قد", "كان", "كانت", "بين", "كل", "يا"]);
 const atok = (t) => norm(String(t || "")).replace(/[^\u0600-\u06FFa-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
@@ -416,8 +465,8 @@ export class Room extends DurableObject {
     super(ctx, env); this.env = env;
     this.players = []; this.phase = "lobby"; this.order = []; this.qIndex = -1; this.deadline = 0; this.phaseMs = 0;
     this.buzzed = null; this.lockedOut = new Set(); this.chosen = null; this.lastWrong = null; this.timer = null; this.botTimers = [];
-    this.hidden = []; this.cat = "الكل"; this.diff = 0; this.mode = "quiz"; this.nq = 12; this.at = 10; this.rs = null; this.pub = false; this.code = ""; this.seq = 0; this.socks = new Map(); this.chat = []; this.votes = new Set(); this.amode = "mc"; this.target = 0; this.seen = new Set(); this.servedH = []; this.aiq = []; this.review = null; this.gmode = "buzz"; this.lam = null;
-    this.ctx.blockConcurrencyWhile(async () => { try { const sv = await this.ctx.storage.get("seen"); if (Array.isArray(sv)) this.seen = new Set(sv); const aq = await this.ctx.storage.get("aiq"); if (Array.isArray(aq)) this.aiq = aq; } catch (e) {} });
+    this.hidden = []; this.cat = "الكل"; this.diff = 0; this.mode = "quiz"; this.nq = 12; this.at = 10; this.rs = null; this.pub = false; this.code = ""; this.seq = 0; this.socks = new Map(); this.chat = []; this.votes = new Set(); this.amode = "mc"; this.target = 0; this.seen = new Set(); this.servedH = []; this.aiq = []; this.review = null; this.gmode = "buzz"; this.lam = null; this.aibusy = new Set(); this.aistop = false; this.aicalls = 0; this.starting = false; this._bankH = null;
+    this.ctx.blockConcurrencyWhile(async () => { try { const sv = await this.ctx.storage.get("seen"); if (Array.isArray(sv)) this.seen = new Set(sv); const aq = await this.ctx.storage.get("aiq"); if (Array.isArray(aq)) this.aiq = aq; try { const all = await this.ctx.storage.list({ prefix: "aiq:" }); const have = new Set(this.aiq.map((q) => qh(q.q))); for (const v of all.values()) { if (!Array.isArray(v)) continue; for (const q of v) { if (!q || !q.q) continue; const h = qh(q.q); if (!have.has(h)) { have.add(h); this.aiq.push(q); } } } } catch (e2) {} } catch (e) {} });
   }
   async fetch(req) {
     const url = new URL(req.url); this.code = clean(url.searchParams.get("room"), 8).toUpperCase();
@@ -473,6 +522,15 @@ export class Room extends DurableObject {
     const p = this.find(ctx.token); if (!p) return;
     const isHost = !!p.isHost;
     if (e === "setopts") { if (!isHost || (this.phase !== "lobby" && this.phase !== "final")) return; if (d.cat != null) this.cat = clean(d.cat, 20); if (d.diff != null) this.diff = d.diff | 0; if (MODES.includes(d.mode)) this.mode = d.mode; if (NQS.includes(d.nq | 0)) this.nq = d.nq | 0; if (ATS.includes(d.at | 0)) this.at = d.at | 0; if (AMODES.includes(d.amode)) this.amode = d.amode; if (TARGETS.includes(d.target | 0)) this.target = d.target | 0; if (GMODES.includes(d.gmode)) this.gmode = d.gmode; this.broadcast(); this.report(); }
+    else if (e === "setcat") {
+      if (!isHost) return;
+      const c = clean(d.cat, 20) || "الكل";
+      if (c === this.cat) return;
+      this.cat = c;
+      if (this.gmode !== "lamma" && (this.phase === "question" || this.phase === "answering" || this.phase === "reveal")) this.retail();
+      this.broadcast(); this.report();
+      if (c !== "الكل") this.ctx.waitUntil(this.aiEnsure(c, AI_PER_CAT));
+    }
     else if (e === "addBots") { if (isHost && this.phase === "lobby" && this.players.length < MAX_PLAYERS) { this.addBot(); this.broadcast(); } }
     else if (e === "start") { if (!isHost || this.phase !== "lobby" && this.phase !== "final") return; if (this.players.length < 2) return this.send(ctx, "notice", { text: "محتاج لاعبين اتنين على الأقل 👥" }); this.startGame(); }
     else if (e === "again") { if (isHost && this.phase === "final") { this.votes.clear(); this.phase = "lobby"; this.players.forEach((x) => { x.score = 0; x.correct = 0; }); this.broadcast(); this.report(); } }
@@ -541,14 +599,22 @@ export class Room extends DurableObject {
     return Array.from({ length: n }, (_, i) => GEN[this.mode](i));
   }
   quizItems(n) {
-    let pool = BANK.concat(this.custom || []).concat(this.aiq || []);
+    let pool = BANK.concat(this.custom || []);
     pool = pool.filter((q) => q.t !== "ord");
     const hd = this.hidden || []; if (hd.length) { const f = pool.filter((q) => !hd.includes(q.c)); if (f.length >= 20) pool = f; }
     if (this.cat && this.cat !== "الكل") { const c = pool.filter((q) => q.c === this.cat); if (c.length >= 4) pool = c; }
     const fresh = pool.filter((q) => !this.seen.has(qh(q.q))); if (fresh.length >= n) pool = fresh;
+    let aip = (this.aiq || []).filter((q) => q.t !== "ord" && (!this.cat || this.cat === "الكل" || q.c === this.cat));
+    if (this.diff) { const dm = aip.filter((q) => q.d === this.diff); if (dm.length) aip = dm; }
+    const aif = aip.filter((q) => !this.seen.has(qh(q.q))); if (aif.length) aip = aif;
+    const aiSel = shuffle(aip).slice(0, Math.min(aip.length, Math.max(0, Math.round(n * 0.4))));
+    const need = Math.max(0, n - aiSel.length);
     let chosen;
-    if (this.diff) { const d = shuffle(pool.filter((q) => q.d === this.diff)); chosen = d.length >= n ? d : d.concat(shuffle(pool.filter((q) => q.d !== this.diff)).sort((a, b) => Math.abs(a.d - this.diff) - Math.abs(b.d - this.diff))); } else chosen = shuffle(pool);
-    return shuffle(chosen.slice(0, n)).map((q, i) => {
+    if (this.diff) { const d = shuffle(pool.filter((q) => q.d === this.diff)); chosen = d.length >= need ? d : d.concat(shuffle(pool.filter((q) => q.d !== this.diff)).sort((a, b) => Math.abs(a.d - this.diff) - Math.abs(b.d - this.diff))); } else chosen = shuffle(pool);
+    let bankSel = chosen.slice(0, need);
+    if (bankSel.length < need) { const more = shuffle(BANK.filter((q) => q.t !== "ord" && (!this.cat || this.cat === "الكل" || q.c === this.cat) && bankSel.indexOf(q) < 0)); bankSel = bankSel.concat(more.slice(0, need - bankSel.length)); }
+    if (bankSel.length < need) { const any = shuffle(BANK.filter((q) => q.t !== "ord" && bankSel.indexOf(q) < 0)); bankSel = bankSel.concat(any.slice(0, need - bankSel.length)); }
+    return shuffle(aiSel.concat(bankSel)).map((q, i) => {
       const tf = q.t === "tf";
       const o = tf ? ["صح", "غلط"] : shuffle([q.a].concat(q.w));
       const ty = tf ? "mc" : this.amode === "type" ? "type" : this.amode === "mix" ? (i % 2 ? "type" : "mc") : "mc";
@@ -604,7 +670,28 @@ export class Room extends DurableObject {
   broadcast() { for (const [t, c] of this.socks) { const me = this.find(t); if (me) this.send(c, "state", this.snapshotFor(me)); } }
   clearTimer() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
   clearBots() { this.botTimers.forEach(clearTimeout); this.botTimers = []; }
-  startGame() { this.votes.clear(); this.review = null; this.clearTimer(); this.clearBots(); try { this.ctx.waitUntil(this.ctx.storage.put("seen", [...this.seen].slice(-5000))); this.ctx.waitUntil(this.ensureAI()); } catch (e) {} this.qIndex = -1; this.players.forEach((p) => { p.score = 0; p.correct = 0; p.j = { fifty: 1, time: 1, skip: 1, x2: 1 }; }); if (this.gmode === "lamma") { this.phase = "play"; this.lam = null; this.lamDraw(); this.broadcast(); this.report(); return; } this.order = this.pickRound(); this.nextQuestion(); this.report(); }
+  async startGame() {
+    if (this.starting) return;
+    this.starting = true;
+    try {
+      this.votes.clear(); this.review = null; this.clearTimer(); this.clearBots(); this.aistop = false; this.aicalls = 0;
+      try { this.ctx.waitUntil(this.ctx.storage.put("seen", [...this.seen].slice(-5000))); } catch (e) {}
+      this.qIndex = -1; this.players.forEach((p) => { p.score = 0; p.correct = 0; p.j = { fifty: 1, time: 1, skip: 1, x2: 1 }; });
+      if (this.gmode === "lamma") {
+        this.phase = "play"; this.lam = null; this.lamDraw(); this.broadcast(); this.report();
+        this.ctx.waitUntil(this.aiFillAll(this.cat && this.cat !== "الكل" ? this.cat : ""));
+        return;
+      }
+      if (this.env.GEMINI_API_KEY && this.cat && this.cat !== "الكل") {
+        for (const c of this.socks.values()) this.send(c, "notice", { text: "🤖 بجهّز ٥٠ سؤال في فئة «" + this.cat + "»..." });
+        await Promise.race([this.aiEnsure(this.cat, AI_PER_CAT), new Promise((r) => setTimeout(r, AI_START_WAIT))]);
+        if (this.phase !== "lobby" && this.phase !== "final") return;
+        if (!this.players.some((x) => !x.bot && x.online !== false)) return;
+      }
+      this.order = this.pickRound(); this.nextQuestion(); this.report();
+      this.ctx.waitUntil(this.aiFillAll(this.cat && this.cat !== "الكل" ? this.cat : ""));
+    } finally { this.starting = false; }
+  }
   lamTarget() { return this.target > 0 ? this.target : 10; }
   lamDraw() {
     let pool = BANK.concat(this.custom || []).concat(this.aiq || []);
@@ -716,46 +803,69 @@ export class Room extends DurableObject {
     this.clearTimer(); this.deadline = Date.now() + 30000; this.phaseMs = 30000; this.broadcast();
     this.timer = setTimeout(() => { const rv = this.review; this.review = null; const tp = rv && this.find(rv.token); if (tp) this.reveal({ player: tp, text: rv.text, reviewed: true, dl: rv.dl, at0: rv.at0 }); }, 30000);
   }
-  async ensureAI() {
-    try {
-      if (!this.env.GEMINI_API_KEY) return;
-      if (!Array.isArray(this.aiq)) this.aiq = [];
-      const cat = this.cat && this.cat !== "الكل" ? this.cat : "معلومات عامة";
-      if (this.aiq.filter((q) => q.c === cat).length >= 15) return;
-      const made = await this.callGemini(cat);
-      if (!made.length) return;
-      const have = new Set(); for (const q of BANK) have.add(qh(q.q)); for (const q of this.aiq) have.add(qh(q.q));
-      for (const q of made) { const h = qh(q.q); if (have.has(h) || this.seen.has(h)) continue; have.add(h); this.aiq.push(q); }
-      this.aiq = this.aiq.slice(-250);
-      await this.ctx.storage.put("aiq", this.aiq);
-    } catch (e) {}
-  }
-  async callGemini(cat) {
-    const key = this.env.GEMINI_API_KEY; if (!key) return [];
-    const prompt = "اكتب 20 سؤال اختيار من متعدد بالعربي بلغة مصرية بسيطة في فئة \"" + cat + "\" للعبة أسئلة عائلية. الشروط: أسئلة متنوعة الصعوبة، مش تافهة ولا مستحيلة، الاختيارات الغلط مقنعة ومنطقية ومن نفس النوع، بدون تكرار، ولكل سؤال إجابة واحدة صحيحة قصيرة. رد بصيغة JSON فقط بدون أي نص زيادة: مصفوفة عناصرها {\"q\": السؤال, \"a\": الإجابة الصحيحة, \"w\": [ثلاث إجابات غلط], \"d\": صعوبة من 1 إلى 3}";
-    const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
-    for (const mo of models) {
-      try {
-        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 25000);
-        const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + mo + ":generateContent?key=" + key, { method: "POST", headers: { "content-type": "application/json" }, signal: ctl.signal, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.9 } }) });
-        clearTimeout(to);
-        if (!r.ok) { if (r.status === 404 || r.status === 400) continue; return []; }
-        const j = await r.json();
-        const parts = ((((j.candidates || [])[0] || {}).content || {}).parts) || [];
-        const raw = parts[0] && parts[0].text ? parts[0].text : "";
-        const i = raw.indexOf("["), k = raw.lastIndexOf("]"); if (i < 0 || k <= i) return [];
-        let arr; try { arr = JSON.parse(raw.slice(i, k + 1)); } catch (e) { return []; }
-        const ok = [];
-        for (const it of Array.isArray(arr) ? arr : []) {
-          const q = clean(it.q, 200), a = clean(it.a, 80), w = (Array.isArray(it.w) ? it.w : []).map((x) => clean(x, 80)).filter(Boolean).slice(0, 3);
-          let d = it.d | 0; if (d < 1 || d > 3) d = 2;
-          if (!q || !a || w.length !== 3) continue;
-          const na = norm(a); if (w.some((x) => norm(x) === na) || new Set(w.map((x) => norm(x))).size !== 3) continue;
-          ok.push({ c: cat, d, q, a, w, k: 0 });
-        }
-        return ok;
-      } catch (e) {}
+  bankHas(h) { if (!this._bankH) { this._bankH = new Set(); for (const q of BANK) this._bankH.add(qh(q.q)); } return this._bankH.has(h); }
+  aiMerge(items) {
+    const have = new Set(); for (const q of this.aiq) have.add(qh(q.q));
+    let added = 0;
+    for (const q of items) {
+      const h = qh(q.q);
+      if (have.has(h) || this.seen.has(h) || this.bankHas(h)) continue;
+      have.add(h); this.aiq.push(q); added++;
     }
-    return [];
+    return added;
+  }
+  aiSaveCat(cat) { try { const arr = this.aiq.filter((q) => q.c === cat).slice(-AI_PER_CAT); if (arr.length) return this.ctx.storage.put("aiq:" + cat, arr); } catch (e) {} return null; }
+  aiCount(cat) { let n = 0; for (const q of this.aiq) if (q.c === cat) n++; return n; }
+  async aiEnsure(cat, want) {
+    want = want || AI_PER_CAT;
+    if (!cat || cat === "الكل" || !this.env.GEMINI_API_KEY || this.aistop) return 0;
+    if (this.aibusy.has(cat)) return this.aiCount(cat);
+    this.aibusy.add(cat);
+    try {
+      if (this.aiCount(cat) >= want) return this.aiCount(cat);
+      const jobs = [];
+      for (let i = 0; i < 2 && this.aicalls < AI_MAX_CALLS; i++) { this.aicalls++; jobs.push(geminiAsk(this.env, cat, AI_BATCH)); }
+      const res = await Promise.all(jobs);
+      for (const r of res) {
+        if (!r.ok && (r.status === 429 || r.status === 403 || r.status === 401)) this.aistop = true;
+        if (r.items && r.items.length) this.aiMerge(r.items);
+      }
+      await this.aiSaveCat(cat);
+      while (this.aiCount(cat) < want && !this.aistop && this.aicalls < AI_MAX_CALLS) {
+        await new Promise((r) => setTimeout(r, 3200));
+        this.aicalls++;
+        const r = await geminiAsk(this.env, cat, AI_BATCH);
+        if (!r.ok) { if (r.status === 429 || r.status === 403 || r.status === 401) this.aistop = true; break; }
+        if (!r.items || !r.items.length) break;
+        const add = this.aiMerge(r.items);
+        await this.aiSaveCat(cat);
+        if (!add) break;
+      }
+      return this.aiCount(cat);
+    } catch (e) { return this.aiCount(cat); }
+    finally { this.aibusy.delete(cat); }
+  }
+  async aiFillAll(first) {
+    if (!this.env.GEMINI_API_KEY) return;
+    const cats = [];
+    for (const q of BANK) if (AI_SKIP_CATS.indexOf(q.c) < 0 && cats.indexOf(q.c) < 0) cats.push(q.c);
+    const order = first && cats.indexOf(first) >= 0 ? [first].concat(cats.filter((c) => c !== first)) : cats;
+    for (const c of order) {
+      if (this.aistop || this.aicalls >= AI_MAX_CALLS) return;
+      if (this.aiCount(c) >= AI_PER_CAT) continue;
+      try { await this.aiEnsure(c, AI_PER_CAT); } catch (e) {}
+    }
+  }
+  retail() {
+    const remaining = Math.max(0, (this.nq || 0) - (this.qIndex + 1));
+    if (!remaining) return;
+    let out = null;
+    if (this.mode === "quiz") out = this.quizItems(remaining);
+    else if (this.mode === "mix") {
+      const seq = ["q", "hl", "math", "q", "scr", "emo"]; const qs = this.quizItems(remaining); let qi = 0; out = [];
+      for (let i = 0; i < remaining; i++) { const t = seq[(this.qIndex + 1 + i) % seq.length]; out.push(t === "q" ? qs[qi++ % qs.length] : GEN[t](i)); }
+    }
+    if (!out) return;
+    this.order = this.order.slice(0, this.qIndex + 1).concat(out);
   }
 }
